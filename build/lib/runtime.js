@@ -25,6 +25,8 @@ const BUDGET_MS = 12000;
 const GRACE_MS = 2500;
 // ...unless this many are already in hand.
 const ENOUGH_STREAMS = 8;
+// Each source gets its own cap, so one that hangs is cut off by itself instead of holding the rest.
+const SOURCE_MS = 6000;
 // Other Spanish titles are a nice-to-have; TMDB normally answers in well under this.
 const ALTERNATIVE_TITLES_MAX_WAIT_MS = 1000;
 
@@ -199,15 +201,24 @@ function createProvider(label, sources) {
 
       // Every source starts at once; each one's result lands via `add` the moment it exists.
       await Promise.all(sources.map(async (source) => {
+        const own = new AbortController();
+        const stop = () => own.abort();
+        if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop); }
         try {
-          const raw = source.run
-            ? await source.run({ info, type, season: seasonNum, episode: episodeNum, signal })
-            : await source.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
-              signal, extraTitles, tmdbId: info.tmdbId, imdbId: info.imdbId
+          const job = source.run
+            ? source.run({ info, type, season: seasonNum, episode: episodeNum, signal: own.signal })
+            : source.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
+              signal: own.signal, extraTitles, tmdbId: info.tmdbId, imdbId: info.imdbId
             });
+          job.catch(() => {}); // a late failure after the cap must not surface
+          const sourceMs = numberSetting('sourceTimeoutMs', SOURCE_MS, 100, 50000);
+          const raw = await withDeadline(job, sourceMs);
+          if (raw === null) console.log(`[${source.label}] gave up after ${sourceMs}ms`);
           for (const stream of raw || []) add(stream, { template: source.template !== false });
         } catch (error) {
           console.warn(`[${source.label}] failed:`, error && error.message);
+        } finally {
+          own.abort(); // cancels whatever that source still has in flight
         }
       }));
     });
