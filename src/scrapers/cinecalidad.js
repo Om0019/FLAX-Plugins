@@ -4,6 +4,7 @@ const { fetchTextWithTimeout, fetchWithTimeout } = require('../http');
 const { cleanText, extractCandidateYears, mapWithConcurrency, raceTitleSearches } = require('./common');
 
 const SEARCH_TIMEOUT_MS = 4500;
+const MAX_PARALLEL_TITLES = 5;
 const PAGE_TIMEOUT_MS = 5500;
 // Each external download link is a separate file host, so these overlap a little
 // more freely than same-origin candidate probes elsewhere.
@@ -307,20 +308,17 @@ async function scrape(title, originalTitle, year, type, season, episode, options
   }
 
   try {
-    const racedTitles = originalTitle && cleanText(originalTitle) !== cleanText(title)
-      ? [title, originalTitle]
-      : [title];
-    let bestMatch = await raceTitleSearches(racedTitles, performSearch);
-
-    const triedClean = new Set([cleanText(title), cleanText(originalTitle)]);
-    for (const extraTitle of extraTitles) {
-      if (bestMatch) break;
-      const cleanExtra = cleanText(extraTitle);
-      if (!cleanExtra || triedClean.has(cleanExtra)) continue;
-      triedClean.add(cleanExtra);
-      console.log(`Cinecalidad: No match yet, trying alternative title "${extraTitle}"`);
-      bestMatch = await performSearch(extraTitle);
+    // PLUGIN ONLY: search every title at once (priority order still decides the winner)
+    // instead of one round trip per title.
+    const triedClean = new Set();
+    const searchTitles = [];
+    for (const candidateTitle of [title, originalTitle, ...extraTitles]) {
+      const clean = cleanText(candidateTitle);
+      if (!clean || triedClean.has(clean)) continue;
+      triedClean.add(clean);
+      searchTitles.push(candidateTitle);
     }
+    const bestMatch = await raceTitleSearches(searchTitles.slice(0, MAX_PARALLEL_TITLES), performSearch);
 
     if (!bestMatch) {
       console.log(`Cinecalidad: No matching content found for "${title}"`);

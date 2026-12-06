@@ -5,6 +5,7 @@ const { cleanText, extractYear, mapWithConcurrency, raceTitleSearches } = requir
 const BASE_URL = 'https://lamovie.org';
 const API_URL = `${BASE_URL}/wp-api/v1`;
 const SEARCH_TIMEOUT_MS = 6000;
+const MAX_PARALLEL_QUERIES = 5;
 const PLAYER_TIMEOUT_MS = 5500;
 const EPISODES_TIMEOUT_MS = 5000;
 const PLAYER_CONCURRENCY = 4;
@@ -121,17 +122,11 @@ async function search(title, originalTitle, year, type, userAgent, signal, extra
     }
   }
 
-  // Race the first two high-confidence queries concurrently
-  const racedMatch = await raceTitleSearches(queries.slice(0, 2), runQuery);
-  if (racedMatch) return racedMatch;
-
-  for (const query of queries.slice(2)) {
-    const match = await runQuery(query);
-    if (match) return match;
-  }
-
-  return null;
+  // PLUGIN ONLY: every query at once (priority order still decides the winner) rather than
+  // two at a time and then one round trip per remaining variant.
+  return raceTitleSearches(queries.slice(0, MAX_PARALLEL_QUERIES), runQuery);
 }
+
 
 async function getEpisodePostId(seriesId, season, episode, userAgent, signal) {
   if (!seriesId || !season || !episode) return null;

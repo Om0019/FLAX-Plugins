@@ -1,6 +1,6 @@
 {
   "name": "FLAX Latino",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Spanish / Latino streams, resolved on your device. No server.",
   "author": "FLAX",
   "scrapers": [
@@ -8,12 +8,20 @@
       "id": "flax",
       "name": "FLAX Latino",
       "description": "SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia and OK.ru in one provider: answers as soon as streams are found",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "filename": "providers/flax.js",
-      "supportedTypes": ["movie", "tv"],
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
       "enabled": true,
-      "contentLanguage": ["es"],
-      "formats": ["m3u8", "mp4"]
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
     }
   ]
 }
