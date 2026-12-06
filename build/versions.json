@@ -1,22 +1,22 @@
 {
   "cinecalidad": {
-    "version": "1.2.3",
+    "version": "1.2.5",
     "sha": "692353312e74f5086af0f30935f286e7d80f2283a968ed008dd334c1983ae628"
   },
   "embed69": {
-    "version": "1.2.4",
+    "version": "1.2.5",
     "sha": "ca79d0b0ec367f5571d76088e61b2e2f4ca849d5ffd7b69882dfc6c7f19a5043"
   },
   "lamovie": {
-    "version": "1.2.3",
+    "version": "1.2.5",
     "sha": "ffecbf9236e846f51a9606012536ae28295f77f5998466dec279ba7d71c5f32f"
   },
   "pelispedia": {
-    "version": "1.2.3",
+    "version": "1.2.5",
     "sha": "fa78e960a60df9d167877af18f60c2e2588d82b959165c7f8575316a46acc368"
   },
   "sololatino": {
-    "version": "1.2.3",
+    "version": "1.2.5",
     "sha": "525439d135214365890a34e9671896ad0f2d5b087c357d6791ef471d67ef28fe"
   }
 }

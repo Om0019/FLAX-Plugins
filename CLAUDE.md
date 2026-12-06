@@ -15,6 +15,8 @@ and fails if a bundle changed under an unchanged version. Commit `providers/`,
 
 ## Other rules
 
+- Bump the repo version and every plugin's version together whenever anything in `manifest.json` changes (icons, names, code). Nuvio showed the repo at a new version while the plugins stayed on old details when only some were bumped.
+
 - Plugin icons are the sites' own favicons in `logos/<id>.png`, referenced from `manifest.json` as raw GitHub URLs. Embed69's site serves no icon, so its logo is a supplied image.
 
 - Never leave a long timer pending. Nuvio can hold a plugin until every timer it scheduled has come due, even cleared ones, so a 12 s budget timer made every plugin take 12 s. `build/shims/polyfills.js` turns every `setTimeout` into a chain of 150 ms timers; keep it, and keep `testNoLongTimerOutlivesThePlugin` passing.
