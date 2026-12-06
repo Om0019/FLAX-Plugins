@@ -4,9 +4,10 @@
 
   // ---- timers: absent on Nuvio TV. Honour the delay with a microtask spin, which is
   // what the other providers do there; clearTimeout stops it.
-  if (typeof g.setTimeout !== 'function') {
-    var timerId = 0;
-    var live = {};
+  var timerId = 0;
+  var live = {};
+  var spinTimers = typeof g.setTimeout !== 'function';
+  if (spinTimers) {
     g.setTimeout = function (fn, ms) {
       var id = ++timerId;
       var due = Date.now() + (Number(ms) || 0);
@@ -138,11 +139,27 @@
   if (needsUrl || g.__FORCE_URL_POLYFILL__) { g.URL = Url; g.URLSearchParams = SearchParams; }
   else if (typeof g.URLSearchParams !== 'function') g.URLSearchParams = SearchParams;
 
+  // ---- per-call budget. Nuvio TV has a blocking fetch and no timers, so a stuck host cannot
+  // be interrupted; what can be done is to refuse every request made after the deadline so the
+  // chain of awaits unwinds at once, and to stop the timer stand-in so nothing keeps spinning
+  // once the result is delivered.
+  var flax = g.__flax = { deadline: 0 };
+  flax.stopTimers = function () { if (spinTimers) live = {}; };
+  function expiredResponse() {
+    return {
+      ok: false, status: 0, statusText: 'deadline exceeded', url: '',
+      headers: { get: function () { return null; } },
+      text: function () { return Promise.resolve(''); },
+      json: function () { return Promise.resolve(null); }
+    };
+  }
+
   // ---- fetch: a URLSearchParams body is not understood by every bridge; send a string.
   if (typeof g.fetch === 'function' && !g.fetch.__flax) {
     var nativeFetch = g.fetch;
     g.fetch = function (url, options) {
       options = options || {};
+      if (flax.deadline && Date.now() > flax.deadline) return Promise.resolve(expiredResponse());
       if (options.body && typeof options.body === 'object' && typeof options.body.append === 'function' && typeof options.body.toString === 'function') {
         var headers = {};
         var src = options.headers || {};
@@ -244,19 +261,19 @@ var __async = (__this, __arguments, generator) => {
   });
 };
 
-// nuvio/shims/process.js
+// ../FLAX-Addons/nuvio/shims/process.js
 var env, process;
 var init_process = __esm({
-  "nuvio/shims/process.js"() {
+  "../FLAX-Addons/nuvio/shims/process.js"() {
     env = {};
     if (typeof globalThis !== "undefined" && globalThis.TMDB_API_KEY) env.TMDB_API_KEY = globalThis.TMDB_API_KEY;
     process = { env };
   }
 });
 
-// node_modules/base64-js/index.js
+// ../FLAX-Addons/node_modules/base64-js/index.js
 var require_base64_js = __commonJS({
-  "node_modules/base64-js/index.js"(exports2) {
+  "../FLAX-Addons/node_modules/base64-js/index.js"(exports2) {
     "use strict";
     init_process();
     init_buffer_global();
@@ -357,9 +374,9 @@ var require_base64_js = __commonJS({
   }
 });
 
-// node_modules/ieee754/index.js
+// ../FLAX-Addons/node_modules/ieee754/index.js
 var require_ieee754 = __commonJS({
-  "node_modules/ieee754/index.js"(exports2) {
+  "../FLAX-Addons/node_modules/ieee754/index.js"(exports2) {
     init_process();
     init_buffer_global();
     exports2.read = function(buffer, offset, isLE, mLen, nBytes) {
@@ -442,9 +459,9 @@ var require_ieee754 = __commonJS({
   }
 });
 
-// node_modules/buffer/index.js
+// ../FLAX-Addons/node_modules/buffer/index.js
 var require_buffer = __commonJS({
-  "node_modules/buffer/index.js"(exports2) {
+  "../FLAX-Addons/node_modules/buffer/index.js"(exports2) {
     "use strict";
     init_process();
     init_buffer_global();
@@ -2036,17 +2053,17 @@ var require_buffer = __commonJS({
   }
 });
 
-// nuvio/shims/buffer-global.js
+// ../FLAX-Addons/nuvio/shims/buffer-global.js
 var import_buffer;
 var init_buffer_global = __esm({
-  "nuvio/shims/buffer-global.js"() {
+  "../FLAX-Addons/nuvio/shims/buffer-global.js"() {
     import_buffer = __toESM(require_buffer());
   }
 });
 
-// src/http.js
+// ../FLAX-Addons/src/http.js
 var require_http = __commonJS({
-  "src/http.js"(exports2, module2) {
+  "../FLAX-Addons/src/http.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var DEFAULT_TIMEOUT_MS = 6e3;
@@ -2210,9 +2227,9 @@ var require_http = __commonJS({
   }
 });
 
-// src/ttl-cache.js
+// ../FLAX-Addons/src/ttl-cache.js
 var require_ttl_cache = __commonJS({
-  "src/ttl-cache.js"(exports2, module2) {
+  "../FLAX-Addons/src/ttl-cache.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var SWEEP_INTERVAL_MS = 30 * 1e3;
@@ -2275,9 +2292,9 @@ var require_ttl_cache = __commonJS({
   }
 });
 
-// src/tmdb.js
+// ../FLAX-Addons/src/tmdb.js
 var require_tmdb = __commonJS({
-  "src/tmdb.js"(exports2, module2) {
+  "../FLAX-Addons/src/tmdb.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var { fetchJsonWithTimeout } = require_http();
@@ -2455,9 +2472,9 @@ var require_tmdb = __commonJS({
   }
 });
 
-// src/quality.js
+// ../FLAX-Addons/src/quality.js
 var require_quality = __commonJS({
-  "src/quality.js"(exports2, module2) {
+  "../FLAX-Addons/src/quality.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var KNOWN_HEIGHTS = [2160, 1440, 1080, 900, 720, 576, 540, 480, 360, 240];
@@ -2667,9 +2684,9 @@ var require_quality = __commonJS({
   }
 });
 
-// src/stream-template.js
+// ../FLAX-Addons/src/stream-template.js
 var require_stream_template = __commonJS({
-  "src/stream-template.js"(exports2, module2) {
+  "../FLAX-Addons/src/stream-template.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var { formatQuality } = require_quality();
@@ -2698,15 +2715,15 @@ var require_stream_template = __commonJS({
   }
 });
 
-// nuvio/lib/runtime.js
+// ../FLAX-Addons/nuvio/lib/runtime.js
 var require_runtime = __commonJS({
-  "nuvio/lib/runtime.js"(exports2, module2) {
+  "../FLAX-Addons/nuvio/lib/runtime.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var tmdb = require_tmdb();
     var { claimedQuality, formatQuality } = require_quality();
     var { applyStreamTemplate } = require_stream_template();
-    var PROVIDER_BUDGET_MS = 4e4;
+    var PROVIDER_BUDGET_MS = 15e3;
     var ALTERNATIVE_TITLES_MAX_WAIT_MS = 2500;
     function parseId(raw) {
       const value = String(raw == null ? "" : raw).trim();
@@ -2747,6 +2764,33 @@ var require_runtime = __commonJS({
         if (seen.has(stream.url)) return false;
         seen.add(stream.url);
         return true;
+      });
+    }
+    function budgetFromSettings() {
+      const configured = Number(globalThis.SCRAPER_SETTINGS && globalThis.SCRAPER_SETTINGS.timeoutMs);
+      return Number.isFinite(configured) && configured >= 200 ? Math.min(configured, 5e4) : PROVIDER_BUDGET_MS;
+    }
+    function runWithBudget(_0, _1) {
+      return __async(this, arguments, function* (label, work, budgetMs = budgetFromSettings()) {
+        const controller = new AbortController();
+        const flax = globalThis.__flax;
+        if (flax) flax.deadline = Date.now() + budgetMs;
+        try {
+          const streams = yield withDeadline(work(controller.signal), budgetMs, () => {
+            console.warn(`[${label}] gave up after ${budgetMs}ms`);
+            controller.abort();
+          });
+          console.log(`[${label}] ${streams ? streams.length : 0} stream(s)`);
+          return streams || [];
+        } catch (error) {
+          console.error(`[${label}] failed:`, error && error.message);
+          return [];
+        } finally {
+          if (flax) {
+            flax.deadline = 1;
+            flax.stopTimers();
+          }
+        }
       });
     }
     function withDeadline(promise, ms, onTimeout) {
@@ -2793,8 +2837,7 @@ var require_runtime = __commonJS({
           const type = normalizeType(mediaType);
           const seasonNum = type === "series" ? toInt(season) : null;
           const episodeNum = type === "series" ? toInt(episode) : null;
-          const controller = new AbortController();
-          const run = () => __async(null, null, function* () {
+          const run = (signal) => __async(null, null, function* () {
             const info = yield resolveTitle(type, parseId(rawTmdbId));
             if (!info) {
               console.log(`[${label}] could not resolve ${rawTmdbId} on TMDB`);
@@ -2815,31 +2858,24 @@ var require_runtime = __commonJS({
             }
             console.log(`[${label}] "${info.title}" (${info.year}) ${type} S${seasonNum} E${episodeNum}`);
             const raw = yield scraper.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
-              signal: controller.signal,
+              signal,
               extraTitles,
               tmdbId: info.tmdbId,
               imdbId: info.imdbId
             });
             return dedupe((raw || []).map((stream) => toNuvioStream(stream, label)).filter(Boolean));
           });
-          try {
-            const streams = yield withDeadline(run(), PROVIDER_BUDGET_MS, () => controller.abort());
-            console.log(`[${label}] ${streams ? streams.length : 0} stream(s)`);
-            return streams || [];
-          } catch (error) {
-            console.error(`[${label}] failed:`, error && error.message);
-            return [];
-          }
+          return runWithBudget(label, run);
         });
       };
     }
-    module2.exports = { createProvider: createProvider2, toNuvioStream, parseId };
+    module2.exports = { createProvider: createProvider2, runWithBudget, toNuvioStream, parseId, PROVIDER_BUDGET_MS };
   }
 });
 
-// nuvio/shims/crypto.js
+// ../FLAX-Addons/nuvio/shims/crypto.js
 var require_crypto = __commonJS({
-  "nuvio/shims/crypto.js"(exports2, module2) {
+  "../FLAX-Addons/nuvio/shims/crypto.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var CryptoJS = require("crypto-js");
@@ -2987,9 +3023,9 @@ var require_crypto = __commonJS({
   }
 });
 
-// src/concurrency.js
+// ../FLAX-Addons/src/concurrency.js
 var require_concurrency = __commonJS({
-  "src/concurrency.js"(exports2, module2) {
+  "../FLAX-Addons/src/concurrency.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     function firstResultInOrder(items, concurrency, worker) {
@@ -3034,9 +3070,9 @@ var require_concurrency = __commonJS({
   }
 });
 
-// src/unpacker.js
+// ../FLAX-Addons/src/unpacker.js
 var require_unpacker = __commonJS({
-  "src/unpacker.js"(exports2, module2) {
+  "../FLAX-Addons/src/unpacker.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var cheerio = require("cheerio");
@@ -4200,9 +4236,9 @@ var require_unpacker = __commonJS({
   }
 });
 
-// src/scrapers/common.js
+// ../FLAX-Addons/src/scrapers/common.js
 var require_common = __commonJS({
-  "src/scrapers/common.js"(exports2, module2) {
+  "../FLAX-Addons/src/scrapers/common.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     function cleanText(value) {
@@ -4262,9 +4298,9 @@ var require_common = __commonJS({
   }
 });
 
-// src/scrapers/embed69.js
+// ../FLAX-Addons/src/scrapers/embed69.js
 var require_embed69 = __commonJS({
-  "src/scrapers/embed69.js"(exports2, module2) {
+  "../FLAX-Addons/src/scrapers/embed69.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var crypto = require_crypto();
@@ -4499,7 +4535,7 @@ var require_embed69 = __commonJS({
   }
 });
 
-// nuvio/entries/embed69.js
+// ../FLAX-Addons/nuvio/entries/embed69.js
 init_process();
 init_buffer_global();
 var { createProvider } = require_runtime();
