@@ -261,19 +261,19 @@ var __async = (__this, __arguments, generator) => {
   });
 };
 
-// ../FLAX-Addons/nuvio/shims/process.js
+// nuvio/shims/process.js
 var env, process;
 var init_process = __esm({
-  "../FLAX-Addons/nuvio/shims/process.js"() {
+  "nuvio/shims/process.js"() {
     env = {};
     if (typeof globalThis !== "undefined" && globalThis.TMDB_API_KEY) env.TMDB_API_KEY = globalThis.TMDB_API_KEY;
     process = { env };
   }
 });
 
-// ../FLAX-Addons/node_modules/base64-js/index.js
+// node_modules/base64-js/index.js
 var require_base64_js = __commonJS({
-  "../FLAX-Addons/node_modules/base64-js/index.js"(exports2) {
+  "node_modules/base64-js/index.js"(exports2) {
     "use strict";
     init_process();
     init_buffer_global();
@@ -374,9 +374,9 @@ var require_base64_js = __commonJS({
   }
 });
 
-// ../FLAX-Addons/node_modules/ieee754/index.js
+// node_modules/ieee754/index.js
 var require_ieee754 = __commonJS({
-  "../FLAX-Addons/node_modules/ieee754/index.js"(exports2) {
+  "node_modules/ieee754/index.js"(exports2) {
     init_process();
     init_buffer_global();
     exports2.read = function(buffer, offset, isLE, mLen, nBytes) {
@@ -459,9 +459,9 @@ var require_ieee754 = __commonJS({
   }
 });
 
-// ../FLAX-Addons/node_modules/buffer/index.js
+// node_modules/buffer/index.js
 var require_buffer = __commonJS({
-  "../FLAX-Addons/node_modules/buffer/index.js"(exports2) {
+  "node_modules/buffer/index.js"(exports2) {
     "use strict";
     init_process();
     init_buffer_global();
@@ -2053,17 +2053,17 @@ var require_buffer = __commonJS({
   }
 });
 
-// ../FLAX-Addons/nuvio/shims/buffer-global.js
+// nuvio/shims/buffer-global.js
 var import_buffer;
 var init_buffer_global = __esm({
-  "../FLAX-Addons/nuvio/shims/buffer-global.js"() {
+  "nuvio/shims/buffer-global.js"() {
     import_buffer = __toESM(require_buffer());
   }
 });
 
-// ../FLAX-Addons/src/http.js
+// src/http.js
 var require_http = __commonJS({
-  "../FLAX-Addons/src/http.js"(exports2, module2) {
+  "src/http.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var DEFAULT_TIMEOUT_MS = 6e3;
@@ -2227,9 +2227,9 @@ var require_http = __commonJS({
   }
 });
 
-// ../FLAX-Addons/src/ttl-cache.js
+// src/ttl-cache.js
 var require_ttl_cache = __commonJS({
-  "../FLAX-Addons/src/ttl-cache.js"(exports2, module2) {
+  "src/ttl-cache.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var SWEEP_INTERVAL_MS = 30 * 1e3;
@@ -2292,9 +2292,9 @@ var require_ttl_cache = __commonJS({
   }
 });
 
-// ../FLAX-Addons/src/tmdb.js
+// src/tmdb.js
 var require_tmdb = __commonJS({
-  "../FLAX-Addons/src/tmdb.js"(exports2, module2) {
+  "src/tmdb.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var { fetchJsonWithTimeout } = require_http();
@@ -2472,9 +2472,9 @@ var require_tmdb = __commonJS({
   }
 });
 
-// ../FLAX-Addons/src/okru.js
+// src/okru.js
 var require_okru = __commonJS({
-  "../FLAX-Addons/src/okru.js"(exports2, module2) {
+  "src/okru.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var cheerio = require("cheerio");
@@ -2776,9 +2776,9 @@ var require_okru = __commonJS({
   }
 });
 
-// ../FLAX-Addons/src/quality.js
+// src/quality.js
 var require_quality = __commonJS({
-  "../FLAX-Addons/src/quality.js"(exports2, module2) {
+  "src/quality.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var KNOWN_HEIGHTS = [2160, 1440, 1080, 900, 720, 576, 540, 480, 360, 240];
@@ -2988,9 +2988,9 @@ var require_quality = __commonJS({
   }
 });
 
-// ../FLAX-Addons/src/stream-template.js
+// src/stream-template.js
 var require_stream_template = __commonJS({
-  "../FLAX-Addons/src/stream-template.js"(exports2, module2) {
+  "src/stream-template.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var { formatQuality } = require_quality();
@@ -3019,9 +3019,9 @@ var require_stream_template = __commonJS({
   }
 });
 
-// ../FLAX-Addons/nuvio/lib/runtime.js
+// nuvio/lib/runtime.js
 var require_runtime = __commonJS({
-  "../FLAX-Addons/nuvio/lib/runtime.js"(exports2, module2) {
+  "nuvio/lib/runtime.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var tmdb = require_tmdb();
@@ -3177,7 +3177,7 @@ var require_runtime = __commonJS({
   }
 });
 
-// ../FLAX-Addons/nuvio/entries/okru.js
+// nuvio/entries/okru.js
 init_process();
 init_buffer_global();
 var okru = require_okru();
