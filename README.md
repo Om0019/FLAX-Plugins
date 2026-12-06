@@ -18,14 +18,33 @@ Plugins are only available in Nuvio builds that ship them (sideloaded / non-stor
 | SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia | Spanish-title search, then the host extractors |
 | OK.ru | Matches uploads to the real runtime (±15%); clipped copies hidden |
 
-## About this repository
+## How this repo is organised
 
-Everything under `providers/` is **generated** — please don't edit it by hand. The source lives in
-[FLAX-Addons](https://github.com/Om0019/FLAX-Addons) (`nuvio/` and `src/`), which also hosts the
-Cloudflare Workers (Stremio) version. To update this repo, run in FLAX-Addons:
+| Path | What it is |
+|---|---|
+| `manifest.json` | what Nuvio reads |
+| `providers/` | **generated** bundles Nuvio downloads: commit them, don't edit by hand |
+| `build/` | entry points, the TMDB-to-scraper glue, shims for Nuvio's runtime, and the esbuild script |
+| `src/` | the scrapers and extractors, **copied from** [FLAX-Addons](https://github.com/Om0019/FLAX-Addons) (the Cloudflare Workers version, which this repo does not change) |
+| `test/` | runs every bundle in a sandbox shaped like Nuvio's runtime |
 
 ```bash
-npm run publish:nuvio -- ../FLAX-Plugins
+npm install
+npm test        # rebuilds providers/ and runs the sandbox tests
 ```
 
-See [`nuvio/README.md`](https://github.com/Om0019/FLAX-Addons/blob/main/nuvio/README.md) there for how the plugin differs from the Worker and its known limits.
+Always commit the rebuilt `providers/`: Nuvio serves those files, not the sources.
+
+### Keeping up with the Worker
+
+`src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/okru.js`, `src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Two small plugin-only differences to keep when copying: `okru.js` has a `direct` mode that returns device-bound links, and `sololatino.js` guards `getSetCookie`.
+
+### Differences from the Worker
+
+- Nuvio calls `getStreams(tmdbId, mediaType, season, episode)`; `build/lib/runtime.js` looks up Spanish titles on TMDB and calls each scraper.
+- No server-side probing, ranking or `/proxy`: Nuvio plays the list and gets stream `headers` directly.
+- Node's `crypto` is replaced by a crypto-js shim, `Buffer`/`process` are shimmed, and the bundle is Hermes-safe (async/await lowered).
+- Each source stops after 15 s (`SCRAPER_SETTINGS.timeoutMs` to change) and refuses further requests after that, so one stuck source can't hold up the rest.
+- AIOStreams and YouTube are not included.
+
+Not run in the real Nuvio app from CI; try each source in-app after a change. Nuvio's cheerio is a smaller, jsoup-based version and its fetch limits page size.
