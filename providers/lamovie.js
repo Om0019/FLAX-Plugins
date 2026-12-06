@@ -4,9 +4,10 @@
 
   // ---- timers: absent on Nuvio TV. Honour the delay with a microtask spin, which is
   // what the other providers do there; clearTimeout stops it.
-  if (typeof g.setTimeout !== 'function') {
-    var timerId = 0;
-    var live = {};
+  var timerId = 0;
+  var live = {};
+  var spinTimers = typeof g.setTimeout !== 'function';
+  if (spinTimers) {
     g.setTimeout = function (fn, ms) {
       var id = ++timerId;
       var due = Date.now() + (Number(ms) || 0);
@@ -138,11 +139,27 @@
   if (needsUrl || g.__FORCE_URL_POLYFILL__) { g.URL = Url; g.URLSearchParams = SearchParams; }
   else if (typeof g.URLSearchParams !== 'function') g.URLSearchParams = SearchParams;
 
+  // ---- per-call budget. Nuvio TV has a blocking fetch and no timers, so a stuck host cannot
+  // be interrupted; what can be done is to refuse every request made after the deadline so the
+  // chain of awaits unwinds at once, and to stop the timer stand-in so nothing keeps spinning
+  // once the result is delivered.
+  var flax = g.__flax = { deadline: 0 };
+  flax.stopTimers = function () { if (spinTimers) live = {}; };
+  function expiredResponse() {
+    return {
+      ok: false, status: 0, statusText: 'deadline exceeded', url: '',
+      headers: { get: function () { return null; } },
+      text: function () { return Promise.resolve(''); },
+      json: function () { return Promise.resolve(null); }
+    };
+  }
+
   // ---- fetch: a URLSearchParams body is not understood by every bridge; send a string.
   if (typeof g.fetch === 'function' && !g.fetch.__flax) {
     var nativeFetch = g.fetch;
     g.fetch = function (url, options) {
       options = options || {};
+      if (flax.deadline && Date.now() > flax.deadline) return Promise.resolve(expiredResponse());
       if (options.body && typeof options.body === 'object' && typeof options.body.append === 'function' && typeof options.body.toString === 'function') {
         var headers = {};
         var src = options.headers || {};
@@ -2706,7 +2723,7 @@ var require_runtime = __commonJS({
     var tmdb = require_tmdb();
     var { claimedQuality, formatQuality } = require_quality();
     var { applyStreamTemplate } = require_stream_template();
-    var PROVIDER_BUDGET_MS = 4e4;
+    var PROVIDER_BUDGET_MS = 15e3;
     var ALTERNATIVE_TITLES_MAX_WAIT_MS = 2500;
     function parseId(raw) {
       const value = String(raw == null ? "" : raw).trim();
@@ -2747,6 +2764,33 @@ var require_runtime = __commonJS({
         if (seen.has(stream.url)) return false;
         seen.add(stream.url);
         return true;
+      });
+    }
+    function budgetFromSettings() {
+      const configured = Number(globalThis.SCRAPER_SETTINGS && globalThis.SCRAPER_SETTINGS.timeoutMs);
+      return Number.isFinite(configured) && configured >= 200 ? Math.min(configured, 5e4) : PROVIDER_BUDGET_MS;
+    }
+    function runWithBudget(_0, _1) {
+      return __async(this, arguments, function* (label, work, budgetMs = budgetFromSettings()) {
+        const controller = new AbortController();
+        const flax = globalThis.__flax;
+        if (flax) flax.deadline = Date.now() + budgetMs;
+        try {
+          const streams = yield withDeadline(work(controller.signal), budgetMs, () => {
+            console.warn(`[${label}] gave up after ${budgetMs}ms`);
+            controller.abort();
+          });
+          console.log(`[${label}] ${streams ? streams.length : 0} stream(s)`);
+          return streams || [];
+        } catch (error) {
+          console.error(`[${label}] failed:`, error && error.message);
+          return [];
+        } finally {
+          if (flax) {
+            flax.deadline = 1;
+            flax.stopTimers();
+          }
+        }
       });
     }
     function withDeadline(promise, ms, onTimeout) {
@@ -2793,8 +2837,7 @@ var require_runtime = __commonJS({
           const type = normalizeType(mediaType);
           const seasonNum = type === "series" ? toInt(season) : null;
           const episodeNum = type === "series" ? toInt(episode) : null;
-          const controller = new AbortController();
-          const run = () => __async(null, null, function* () {
+          const run = (signal) => __async(null, null, function* () {
             const info = yield resolveTitle(type, parseId(rawTmdbId));
             if (!info) {
               console.log(`[${label}] could not resolve ${rawTmdbId} on TMDB`);
@@ -2815,25 +2858,18 @@ var require_runtime = __commonJS({
             }
             console.log(`[${label}] "${info.title}" (${info.year}) ${type} S${seasonNum} E${episodeNum}`);
             const raw = yield scraper.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
-              signal: controller.signal,
+              signal,
               extraTitles,
               tmdbId: info.tmdbId,
               imdbId: info.imdbId
             });
             return dedupe((raw || []).map((stream) => toNuvioStream(stream, label)).filter(Boolean));
           });
-          try {
-            const streams = yield withDeadline(run(), PROVIDER_BUDGET_MS, () => controller.abort());
-            console.log(`[${label}] ${streams ? streams.length : 0} stream(s)`);
-            return streams || [];
-          } catch (error) {
-            console.error(`[${label}] failed:`, error && error.message);
-            return [];
-          }
+          return runWithBudget(label, run);
         });
       };
     }
-    module2.exports = { createProvider: createProvider2, toNuvioStream, parseId };
+    module2.exports = { createProvider: createProvider2, runWithBudget, toNuvioStream, parseId, PROVIDER_BUDGET_MS };
   }
 });
 
