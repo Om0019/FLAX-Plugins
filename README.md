@@ -35,6 +35,8 @@ npm test        # rebuilds providers/ and runs the sandbox tests
 
 Always commit the rebuilt `providers/`: Nuvio serves those files, not the sources.
 
+**Bump the version.** Nuvio only re-downloads a plugin when its `version` in `manifest.json` changes, so change the version of every plugin you touch. `npm test` fails (naming the plugin) if a bundle changed but its version did not.
+
 ### Keeping up with the Worker
 
 `src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/okru.js`, `src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Two small plugin-only differences to keep when copying: `okru.js` has a `direct` mode that returns device-bound links, and `sololatino.js` guards `getSetCookie`.

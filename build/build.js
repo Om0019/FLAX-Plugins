@@ -6,6 +6,7 @@
  *   node build/build.js            all providers
  *   node build/build.js okru       just one
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
@@ -56,6 +57,30 @@ async function build(id) {
   return { id, bytes: Buffer.byteLength(code) };
 }
 
+/**
+ * Nuvio only re-downloads a plugin when its manifest version changes, so every change to a
+ * bundle needs a version bump for that plugin. build/versions.json remembers each bundle's
+ * hash at the version it was released as; a changed bundle under an unchanged version fails
+ * the build, and a bumped version records the new hash.
+ */
+function checkVersions(manifest, ids) {
+  const lockFile = path.join(root, 'versions.json');
+  const lock = fs.existsSync(lockFile) ? JSON.parse(fs.readFileSync(lockFile, 'utf8')) : {};
+  const stale = [];
+  for (const id of ids) {
+    const entry = manifest.scrapers.find((s) => path.basename(s.filename, '.js') === id);
+    if (!entry) continue;
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(outDir, `${id}.js`))).digest('hex');
+    const known = lock[id];
+    if (known && known.sha !== sha && known.version === entry.version) stale.push(`${id} (still ${entry.version})`);
+    else lock[id] = { version: entry.version, sha };
+  }
+  if (stale.length) {
+    throw new Error(`These plugins changed but their version in manifest.json did not: ${stale.join(', ')}. Bump each one's "version" so Nuvio picks up the update.`);
+  }
+  fs.writeFileSync(lockFile, `${JSON.stringify(lock, null, 2)}\n`);
+}
+
 async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   const wanted = process.argv.slice(2);
@@ -68,6 +93,7 @@ async function main() {
     const { bytes } = await build(id);
     console.log(`built providers/${id}.js  ${(bytes / 1024).toFixed(1)} KB${declared.has(id) ? '' : '  (not in manifest.json!)'}`);
   }
+  checkVersions(manifest, ids);
   for (const id of declared) {
     if (!fs.existsSync(path.join(outDir, `${id}.js`))) throw new Error(`manifest.json lists "${id}" but providers/${id}.js is missing`);
   }

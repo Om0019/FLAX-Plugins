@@ -1,0 +1,26 @@
+{
+  "cinecalidad": {
+    "version": "1.0.1",
+    "sha": "375668073acd6757bd9c05c13de717fade8f5b406eaae89764f618fe129a5ce4"
+  },
+  "embed69": {
+    "version": "1.0.1",
+    "sha": "111e65edd54f39a64c096f36391d7a225e360f73c02199efe504ac5673c8d186"
+  },
+  "lamovie": {
+    "version": "1.0.1",
+    "sha": "83a8488423f3c6e1f5879a7a11eaa30362db1ccf1aab65bfc38895f3629e4b2a"
+  },
+  "okru": {
+    "version": "1.0.1",
+    "sha": "2472e4478f6b7b3c8bbf73c6225670e02b6924cb377cdc58ed72a64a29ff0cac"
+  },
+  "pelispedia": {
+    "version": "1.0.1",
+    "sha": "62b068495b602df444027b968908c7cc41e3beb326efcaf51a769115684c28f9"
+  },
+  "sololatino": {
+    "version": "1.0.1",
+    "sha": "d70d06d2440a4e2342f9a30f393d803acab69e313107f9d845cd7a673d33ac15"
+  }
+}
