@@ -15,8 +15,8 @@
  */
 const tmdb = require('../../src/tmdb');
 const { setResultSink } = require('../../src/scrapers/common');
-const { claimedQuality, formatQuality } = require('../../src/quality');
-const { applyStreamTemplate } = require('../../src/stream-template');
+const { claimedQuality, formatQuality, qualityRank } = require('../../src/quality');
+const { extractContainer } = require('../../src/stream-template');
 
 // Nuvio hard-kills a plugin at 60s and discards everything, and a source that has not answered
 // in ~10s is skipped for auto-play on TV. With nothing found there is little point waiting.
@@ -50,23 +50,44 @@ function cleanTitle(value) {
   return String(value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 }
 
+/**
+ * What a stream says about itself: the scraper's own text (language, host such as "VOE" or
+ * "StreamWish", "[HLS]"), then the quality and the file type when the text doesn't already say so.
+ */
+function describeStream(stream, quality) {
+  const own = String(stream.title || '').replace(/\s+/g, ' ').trim() || 'Latino';
+  const parts = [own];
+  if (quality && !own.toLowerCase().includes(quality.toLowerCase())) parts.push(quality);
+  const container = extractContainer(stream.url);
+  if (container && !own.toLowerCase().includes(container)) parts.push(container);
+  return parts.join(' • ');
+}
+
 /** Worker stream -> Nuvio stream. Returns null for anything a player cannot open. */
-function toNuvioStream(stream, label, { template = true } = {}) {
+function toNuvioStream(stream, label) {
   if (!stream || typeof stream.url !== 'string' || !/^https?:\/\//i.test(stream.url)) return null;
 
-  // The "Latino" description only fits the Spanish-dub sources; OK.ru keeps its own.
-  const shown = template ? applyStreamTemplate(stream, label) : stream;
-  const quality = formatQuality(claimedQuality(stream)) || stream.quality || '';
+  const claimed = claimedQuality(stream);
+  const quality = formatQuality(claimed) || stream.quality || '';
   const headers = stream.headers || stream.behaviorHints?.proxyHeaders?.request;
   const out = {
-    name: shown.name,
-    title: shown.title,
+    name: label,
+    title: describeStream(stream, typeof quality === 'string' ? quality : ''),
     url: stream.url,
     quality: typeof quality === 'string' ? quality : '',
     provider: String(label).toLowerCase()
   };
   if (headers && Object.keys(headers).length > 0) out.headers = { ...headers };
+  Object.defineProperty(out, '_rank', { value: qualityRank(claimed), enumerable: false });
   return out;
+}
+
+/** Best quality first (ties keep the order they arrived in), then "Source · Opción N". */
+function numberStreams(streams, label) {
+  return streams
+    .map((stream, index) => ({ stream, index }))
+    .sort((a, b) => (b.stream._rank - a.stream._rank) || (a.index - b.index))
+    .map(({ stream }, i) => ({ ...stream, name: `${label} · Opción ${i + 1}` }));
 }
 
 function numberSetting(name, fallback, min, max) {
@@ -101,7 +122,7 @@ async function runWithBudget(label, work, options = {}) {
   });
 
   const add = (raw, opts) => {
-    const stream = toNuvioStream(raw, (raw && raw.name) || label, opts);
+    const stream = toNuvioStream(raw, label);
     if (!stream || seen.has(stream.url)) return;
     seen.add(stream.url);
     found.push(stream);
@@ -123,7 +144,7 @@ async function runWithBudget(label, work, options = {}) {
     if (flax) { flax.deadline = 1; flax.stopTimers(); } // 1 = long past: anything still in flight is refused
   }
   console.log(`[${label}] ${found.length} stream(s) (${reason})`);
-  return found;
+  return numberStreams(found, label);
 }
 
 function withDeadline(promise, ms) {
@@ -225,4 +246,4 @@ function createProvider(label, sources) {
   };
 }
 
-module.exports = { createProvider, runWithBudget, toNuvioStream, parseId, BUDGET_MS, GRACE_MS, ENOUGH_STREAMS };
+module.exports = { createProvider, runWithBudget, toNuvioStream, numberStreams, parseId, BUDGET_MS, GRACE_MS, ENOUGH_STREAMS };

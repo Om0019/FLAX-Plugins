@@ -353,8 +353,23 @@ async function testLatinoSourceEndToEndInSandbox() {
   const streams = plain(await exports.getStreams('550', 'movie', null, null));
   assert.strictEqual(streams.length, 1, JSON.stringify({ streams, seen }));
   assert.strictEqual(streams[0].url, 'https://cdn.example.net/v/master.m3u8');
-  assert.strictEqual(streams[0].name, 'LaMovie');
+  assert.strictEqual(streams[0].name, 'LaMovie · Opción 1');
   assert.ok(streams[0].headers && streams[0].headers['User-Agent'] && streams[0].headers.Referer, 'player headers must travel with the stream');
+}
+
+function testNumberedOptions() {
+  const { toNuvioStream, numberStreams } = require('../build/lib/runtime');
+  const mk = (title, url) => toNuvioStream({ name: 'Embed69', title, url }, 'Embed69');
+  const listed = numberStreams([
+    mk('🇲🇽 Latino STREAMWISH', 'https://a.test/x.m3u8'),
+    mk('🇲🇽 Latino 1080p VOE', 'https://b.test/y.mp4'),
+    mk('🇲🇽 Latino 720p VIDHIDE', 'https://c.test/z.m3u8')
+  ], 'Embed69');
+  assert.deepStrictEqual(listed.map((s) => s.name), ['Embed69 · Opción 1', 'Embed69 · Opción 2', 'Embed69 · Opción 3']);
+  assert.deepStrictEqual(listed.map((s) => (s.title.match(/VOE|VIDHIDE|STREAMWISH/) || [])[0]), ['VOE', 'VIDHIDE', 'STREAMWISH'], 'best quality first, unknown quality last');
+  assert.ok(listed[0].title.includes('1080p') && listed[0].title.includes('mp4'), listed[0].title);
+  assert.strictEqual(listed[0].title.match(/1080p/g).length, 1, 'quality is not repeated: ' + listed[0].title);
+  assert.ok(!Object.keys(listed[0]).includes('_rank'));
 }
 
 function testRuntimeMapping() {
@@ -370,6 +385,7 @@ function testRuntimeMapping() {
   assert.strictEqual(mapped.url, 'https://cdn.test/v/master.m3u8');
   assert.deepStrictEqual(mapped.headers, { Referer: 'https://x.test/' });
   assert.strictEqual(mapped.name, 'Embed69');
+  assert.strictEqual(mapped.title, '🇲🇽 Latino 1080p • m3u8');
   assert.ok(/Latino/.test(mapped.title) && /m3u8/.test(mapped.title));
   assert.strictEqual(toNuvioStream({ name: 'x', ytId: 'abc' }, 'x'), null);
   assert.strictEqual(toNuvioStream({ name: 'x', externalUrl: 'https://ok.ru/video/1' }, 'x'), null);
@@ -381,6 +397,7 @@ function testRuntimeMapping() {
   await testCryptoShim();
   await testPolyfills();
   testRuntimeMapping();
+  testNumberedOptions();
   testManifestShape();
   await testBundlesAreSandboxSafe();
   await testLatinoSourceEndToEndInSandbox();

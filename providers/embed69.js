@@ -2837,8 +2837,8 @@ var require_runtime = __commonJS({
     init_buffer_global();
     var tmdb = require_tmdb();
     var { setResultSink } = require_common();
-    var { claimedQuality, formatQuality } = require_quality();
-    var { applyStreamTemplate } = require_stream_template();
+    var { claimedQuality, formatQuality, qualityRank } = require_quality();
+    var { extractContainer } = require_stream_template();
     var BUDGET_MS = 12e3;
     var GRACE_MS = 2500;
     var ENOUGH_STREAMS = 8;
@@ -2859,21 +2859,33 @@ var require_runtime = __commonJS({
     function cleanTitle(value) {
       return String(value || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
     }
-    function toNuvioStream(stream, label, { template = true } = {}) {
+    function describeStream(stream, quality) {
+      const own = String(stream.title || "").replace(/\s+/g, " ").trim() || "Latino";
+      const parts = [own];
+      if (quality && !own.toLowerCase().includes(quality.toLowerCase())) parts.push(quality);
+      const container = extractContainer(stream.url);
+      if (container && !own.toLowerCase().includes(container)) parts.push(container);
+      return parts.join(" \u2022 ");
+    }
+    function toNuvioStream(stream, label) {
       var _a, _b;
       if (!stream || typeof stream.url !== "string" || !/^https?:\/\//i.test(stream.url)) return null;
-      const shown = template ? applyStreamTemplate(stream, label) : stream;
-      const quality = formatQuality(claimedQuality(stream)) || stream.quality || "";
+      const claimed = claimedQuality(stream);
+      const quality = formatQuality(claimed) || stream.quality || "";
       const headers = stream.headers || ((_b = (_a = stream.behaviorHints) == null ? void 0 : _a.proxyHeaders) == null ? void 0 : _b.request);
       const out = {
-        name: shown.name,
-        title: shown.title,
+        name: label,
+        title: describeStream(stream, typeof quality === "string" ? quality : ""),
         url: stream.url,
         quality: typeof quality === "string" ? quality : "",
         provider: String(label).toLowerCase()
       };
       if (headers && Object.keys(headers).length > 0) out.headers = __spreadValues({}, headers);
+      Object.defineProperty(out, "_rank", { value: qualityRank(claimed), enumerable: false });
       return out;
+    }
+    function numberStreams(streams, label) {
+      return streams.map((stream, index) => ({ stream, index })).sort((a, b) => b.stream._rank - a.stream._rank || a.index - b.index).map(({ stream }, i) => __spreadProps(__spreadValues({}, stream), { name: `${label} \xB7 Opci\xF3n ${i + 1}` }));
     }
     function numberSetting(name, fallback, min, max) {
       const configured = Number(globalThis.SCRAPER_SETTINGS && globalThis.SCRAPER_SETTINGS[name]);
@@ -2902,7 +2914,7 @@ var require_runtime = __commonJS({
           }, ms));
         });
         const add = (raw, opts) => {
-          const stream = toNuvioStream(raw, raw && raw.name || label, opts);
+          const stream = toNuvioStream(raw, label);
           if (!stream || seen.has(stream.url)) return;
           seen.add(stream.url);
           found.push(stream);
@@ -2933,7 +2945,7 @@ var require_runtime = __commonJS({
           }
         }
         console.log(`[${label}] ${found.length} stream(s) (${reason})`);
-        return found;
+        return numberStreams(found, label);
       });
     }
     function withDeadline(promise, ms) {
@@ -3031,7 +3043,7 @@ var require_runtime = __commonJS({
         }));
       };
     }
-    module2.exports = { createProvider: createProvider2, runWithBudget, toNuvioStream, parseId, BUDGET_MS, GRACE_MS, ENOUGH_STREAMS };
+    module2.exports = { createProvider: createProvider2, runWithBudget, toNuvioStream, numberStreams, parseId, BUDGET_MS, GRACE_MS, ENOUGH_STREAMS };
   }
 });
 
