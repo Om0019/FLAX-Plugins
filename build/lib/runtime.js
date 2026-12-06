@@ -1,21 +1,32 @@
 /**
  * Glue between Nuvio's `getStreams(tmdbId, mediaType, season, episode)` contract and the
  * `scrape(title, originalTitle, year, type, season, episode, opts)` scrapers the Worker
- * already uses. One provider is built per source so Nuvio can toggle them individually.
+ * already uses.
  *
- * What the Worker's orchestrator did that is deliberately NOT repeated here: probing
- * every URL for playability, ranking by host health, and the /proxy relay. Nuvio ranks
- * and plays the list itself and sends `headers` straight to the player.
+ * ONE provider runs every source. Nuvio only runs a handful of plugins at a time, and a
+ * plugin whose site is slow or blocked holds its slot until it times out, so a source that
+ * finds nothing would otherwise delay the ones that did. Here all sources share a slot and
+ * race each other: the call answers as soon as there are streams (after a short grace for
+ * the rest), and whatever has not finished by then is cancelled and dropped.
+ *
+ * Deliberately NOT repeated from the Worker's orchestrator: probing every URL for
+ * playability, ranking by host health, and the /proxy relay. Nuvio ranks and plays the list
+ * itself and sends `headers` straight to the player.
  */
 const tmdb = require('../../src/tmdb');
+const { setResultSink } = require('../../src/scrapers/common');
 const { claimedQuality, formatQuality } = require('../../src/quality');
 const { applyStreamTemplate } = require('../../src/stream-template');
 
-// Nuvio hard-kills a plugin at 60s and throws away everything it had, and on TV a source that
-// has not answered after ~10s is skipped for auto-play. A slow source should give up early
-// rather than hold the others (or the viewer) up.
-const PROVIDER_BUDGET_MS = 15000;
-const ALTERNATIVE_TITLES_MAX_WAIT_MS = 2500;
+// Nuvio hard-kills a plugin at 60s and discards everything, and a source that has not answered
+// in ~10s is skipped for auto-play on TV. With nothing found there is little point waiting.
+const BUDGET_MS = 12000;
+// Once one stream exists, how long the other sources get to add theirs.
+const GRACE_MS = 2500;
+// ...unless this many are already in hand.
+const ENOUGH_STREAMS = 8;
+// Other Spanish titles are a nice-to-have; TMDB normally answers in well under this.
+const ALTERNATIVE_TITLES_MAX_WAIT_MS = 1000;
 
 /** Accepts "550", "tmdb:550", "movie:550", "tt0137523" (and "tt…:1:2"). */
 function parseId(raw) {
@@ -26,9 +37,7 @@ function parseId(raw) {
   return { imdbId: null, tmdbId: numeric ? numeric[1] : null };
 }
 
-function normalizeType(mediaType) {
-  return mediaType === 'movie' ? 'movie' : 'series';
-}
+const normalizeType = (mediaType) => (mediaType === 'movie' ? 'movie' : 'series');
 
 function toInt(value) {
   const n = parseInt(value, 10);
@@ -52,56 +61,72 @@ function toNuvioStream(stream, label, { template = true } = {}) {
     title: shown.title,
     url: stream.url,
     quality: typeof quality === 'string' ? quality : '',
-    provider: label.toLowerCase()
+    provider: String(label).toLowerCase()
   };
   if (headers && Object.keys(headers).length > 0) out.headers = { ...headers };
   return out;
 }
 
-function dedupe(streams) {
-  const seen = new Set();
-  return streams.filter((stream) => {
-    if (seen.has(stream.url)) return false;
-    seen.add(stream.url);
-    return true;
-  });
+function numberSetting(name, fallback, min, max) {
+  const configured = Number(globalThis.SCRAPER_SETTINGS && globalThis.SCRAPER_SETTINGS[name]);
+  return Number.isFinite(configured) && configured >= min ? Math.min(configured, max) : fallback;
 }
 
 /**
- * Runs `work(signal)` under the provider budget. When the budget runs out the result is []
- * at once, the signal is aborted, and any request still to be made is refused (see
- * polyfills.js), so a stuck source cannot drag on. Always leaves the runtime tidy.
+ * Runs `work(signal, add)` and answers as soon as it makes sense:
+ *   - work finished, or
+ *   - ENOUGH_STREAMS are in hand, or
+ *   - GRACE_MS have passed since the first stream, or
+ *   - BUDGET_MS have passed (returns whatever was found, not nothing).
+ * Then aborts what is left, refuses any further request (see polyfills.js) and stops timers.
+ * `add(rawStream, opts)` records a stream; the scrapers also feed it through the result sink.
  */
-function budgetFromSettings() {
-  // Nuvio injects SCRAPER_SETTINGS; a `timeoutMs` there lets a user trade speed for reach.
-  const configured = Number(globalThis.SCRAPER_SETTINGS && globalThis.SCRAPER_SETTINGS.timeoutMs);
-  return Number.isFinite(configured) && configured >= 200 ? Math.min(configured, 50000) : PROVIDER_BUDGET_MS;
-}
-
-async function runWithBudget(label, work, budgetMs = budgetFromSettings()) {
+async function runWithBudget(label, work, options = {}) {
+  const budgetMs = options.budgetMs || numberSetting('timeoutMs', BUDGET_MS, 200, 50000);
+  const graceMs = options.graceMs != null ? options.graceMs : numberSetting('graceMs', GRACE_MS, 0, 30000);
+  const enough = options.enough || ENOUGH_STREAMS;
   const controller = new AbortController();
   const flax = globalThis.__flax;
+  const found = [];
+  const seen = new Set();
+  const timers = [];
+  let openGate = () => {};
+  const gate = new Promise((resolve) => { openGate = resolve; });
+  let reason = 'done';
+
+  const wait = (ms, why) => new Promise((resolve) => {
+    timers.push(setTimeout(() => { reason = why; resolve(); }, ms));
+  });
+
+  const add = (raw, opts) => {
+    const stream = toNuvioStream(raw, (raw && raw.name) || label, opts);
+    if (!stream || seen.has(stream.url)) return;
+    seen.add(stream.url);
+    found.push(stream);
+    if (found.length === 1) timers.push(setTimeout(() => { reason = 'grace'; openGate(); }, graceMs));
+    if (found.length >= enough) { reason = 'enough'; openGate(); }
+  };
+
   if (flax) flax.deadline = Date.now() + budgetMs;
+  setResultSink((raw) => add(raw));
   try {
-    const streams = await withDeadline(work(controller.signal), budgetMs, () => {
-      console.warn(`[${label}] gave up after ${budgetMs}ms`);
-      controller.abort();
+    const finished = Promise.resolve().then(() => work(controller.signal, add)).then(() => {}, (error) => {
+      console.error(`[${label}] failed:`, error && error.message);
     });
-    console.log(`[${label}] ${streams ? streams.length : 0} stream(s)`);
-    return streams || [];
-  } catch (error) {
-    console.error(`[${label}] failed:`, error && error.message);
-    return [];
+    await Promise.race([finished, gate, wait(budgetMs, 'budget')]);
   } finally {
-    if (flax) { flax.deadline = 1; flax.stopTimers(); } // 1 = long past: whatever is still in flight gets refused
+    setResultSink(null);
+    timers.forEach(clearTimeout);
+    controller.abort();
+    if (flax) { flax.deadline = 1; flax.stopTimers(); } // 1 = long past: anything still in flight is refused
   }
+  console.log(`[${label}] ${found.length} stream(s) (${reason})`);
+  return found;
 }
 
-function withDeadline(promise, ms, onTimeout) {
+function withDeadline(promise, ms) {
   let timer;
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => { onTimeout(); resolve(null); }, ms);
-  });
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
@@ -134,47 +159,59 @@ async function resolveTitle(type, ids) {
   return title ? { tmdbId, imdbId, title, originalTitle, year } : null;
 }
 
+async function resolveExtraTitles(type, info, pending) {
+  try {
+    const alternatives = await withDeadline(pending || tmdb.getAlternativeTitles(type, info.tmdbId), ALTERNATIVE_TITLES_MAX_WAIT_MS);
+    const known = new Set([cleanTitle(info.title), cleanTitle(info.originalTitle)]);
+    return (alternatives || []).filter((candidate) => {
+      const clean = cleanTitle(candidate);
+      if (!clean || known.has(clean)) return false;
+      known.add(clean);
+      return true;
+    });
+  } catch {
+    return [];
+  }
+}
+
 /**
- * @param {string} label    shown to the user, e.g. "SoloLatino"
- * @param {{scrape: Function}} scraper
+ * @param {string} label
+ * @param {Array<{label: string, scrape?: Function, run?: Function, template?: boolean}>} sources
+ *   `scrape` is a Worker scraper (title-based); `run(ctx)` is for a source with its own lookup.
  */
-function createProvider(label, scraper) {
-  return async function getStreams(rawTmdbId, mediaType, season, episode) {
+function createProvider(label, sources) {
+  return function getStreams(rawTmdbId, mediaType, season, episode) {
     const type = normalizeType(mediaType);
     const seasonNum = type === 'series' ? toInt(season) : null;
     const episodeNum = type === 'series' ? toInt(episode) : null;
-    const run = async (signal) => {
-      const info = await resolveTitle(type, parseId(rawTmdbId));
+
+    return runWithBudget(label, async (signal, add) => {
+      const ids = parseId(rawTmdbId);
+      // With a TMDB id in hand, the translations lookup runs alongside the title lookup.
+      const pendingAlternatives = ids.tmdbId ? tmdb.getAlternativeTitles(type, ids.tmdbId).catch(() => []) : null;
+      const info = await resolveTitle(type, ids);
       if (!info) {
         console.log(`[${label}] could not resolve ${rawTmdbId} on TMDB`);
-        return [];
+        return;
       }
+      const extraTitles = await resolveExtraTitles(type, info, pendingAlternatives);
+      console.log(`[${label}] "${info.title}" (${info.year}) ${type} S${seasonNum} E${episodeNum}, ${sources.length} sources`);
 
-      // Other Spanish dub names TMDB knows; sites do not agree on which one they use.
-      let extraTitles = [];
-      try {
-        const alternatives = await withDeadline(tmdb.getAlternativeTitles(type, info.tmdbId), ALTERNATIVE_TITLES_MAX_WAIT_MS, () => {});
-        const known = new Set([cleanTitle(info.title), cleanTitle(info.originalTitle)]);
-        extraTitles = (alternatives || []).filter((candidate) => {
-          const clean = cleanTitle(candidate);
-          if (!clean || known.has(clean)) return false;
-          known.add(clean);
-          return true;
-        });
-      } catch { /* optional */ }
-
-      console.log(`[${label}] "${info.title}" (${info.year}) ${type} S${seasonNum} E${episodeNum}`);
-      const raw = await scraper.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
-        signal,
-        extraTitles,
-        tmdbId: info.tmdbId,
-        imdbId: info.imdbId
-      });
-      return dedupe((raw || []).map((stream) => toNuvioStream(stream, label)).filter(Boolean));
-    };
-
-    return runWithBudget(label, run);
+      // Every source starts at once; each one's result lands via `add` the moment it exists.
+      await Promise.all(sources.map(async (source) => {
+        try {
+          const raw = source.run
+            ? await source.run({ info, type, season: seasonNum, episode: episodeNum, signal })
+            : await source.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
+              signal, extraTitles, tmdbId: info.tmdbId, imdbId: info.imdbId
+            });
+          for (const stream of raw || []) add(stream, { template: source.template !== false });
+        } catch (error) {
+          console.warn(`[${source.label}] failed:`, error && error.message);
+        }
+      }));
+    });
   };
 }
 
-module.exports = { createProvider, runWithBudget, toNuvioStream, parseId, PROVIDER_BUDGET_MS };
+module.exports = { createProvider, runWithBudget, toNuvioStream, parseId, BUDGET_MS, GRACE_MS, ENOUGH_STREAMS };
