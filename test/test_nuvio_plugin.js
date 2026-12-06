@@ -34,7 +34,7 @@ function nuvioResponse(status, body, headers = {}) {
 /** Results built inside the vm have that realm's Array.prototype; compare plain copies. */
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-function loadProvider(id, fetchImpl, { withTimers = false } = {}) {
+function loadProvider(id, fetchImpl, { withTimers = false, hostTimers = null } = {}) {
   const sandbox = {
     console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
     fetch: fetchImpl,
@@ -42,6 +42,7 @@ function loadProvider(id, fetchImpl, { withTimers = false } = {}) {
     Date, Math, JSON, Promise
   };
   if (withTimers) { sandbox.setTimeout = setTimeout; sandbox.clearTimeout = clearTimeout; }
+  if (hostTimers) { sandbox.setTimeout = hostTimers.set; sandbox.clearTimeout = hostTimers.clear; }
   sandbox.globalThis = sandbox;
   const context = vm.createContext(sandbox);
   const requireStub = (name) => {
@@ -284,6 +285,32 @@ async function testHungSourceIsCutOffOnItsOwn() {
   assert.ok(took >= 380 && took < 3000, `hung source held the provider for ${took}ms, expected ~400`);
 }
 
+async function testNoLongTimerOutlivesThePlugin() {
+  // Some hosts keep a plugin "running" until every timer it ever scheduled has come due, even
+  // a cleared one. A single 12 s budget timer then holds every plugin for 12 s. Model that host.
+  let latestDue = 0;
+  const hostTimers = {
+    set: (fn, ms, ...rest) => { latestDue = Math.max(latestDue, Date.now() + (Number(ms) || 0)); return setTimeout(fn, ms, ...rest); },
+    clear: (id) => clearTimeout(id)
+  };
+  const hit = (u) => {
+    if (u.includes('api.themoviedb.org/3/movie/550?')) return nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15' });
+    if (u.includes('/translations')) return nuvioResponse(200, { translations: [] });
+    if (u.includes('/wp-api/v1/search')) return nuvioResponse(200, { data: { posts: [{ _id: 77, type: 'movies', title: 'El club de la pelea', original_title: 'Fight Club', slug: 'el-club-de-la-pelea' }] } });
+    if (u.includes('/wp-api/v1/player')) return nuvioResponse(200, { data: { embeds: [{ url: 'https://player.example.net/e/abc123', server: 'Vimeos', lang: 'Latino', quality: '1080p' }] } });
+    if (u.startsWith('https://player.example.net/')) return nuvioResponse(200, '<script>var p = {sources: [{file: "https://cdn.example.net/v/master.m3u8"}]};</script>', { 'content-type': 'text/html' });
+    return nuvioResponse(404, '');
+  };
+  for (const [name, fetchImpl] of [['finds streams', (u) => Promise.resolve(hit(String(u)))], ['finds nothing', (u) => Promise.resolve(String(u).includes('themoviedb') ? hit(String(u)) : nuvioResponse(404, ''))]]) {
+    latestDue = 0;
+    const { exports } = loadProvider('lamovie', fetchImpl, { hostTimers });
+    const t0 = Date.now();
+    await exports.getStreams('550', 'movie', null, null);
+    const done = Date.now();
+    assert.ok(latestDue - done < 400, `${name}: a timer is still due ${latestDue - done}ms after the plugin returned (took ${done - t0}ms)`);
+  }
+}
+
 async function testStuckSourceGivesUpOnTime() {
   const never = new Promise(() => {});
   const tmdbOk = (u) => u.includes('api.themoviedb.org/3/movie/550?')
@@ -386,6 +413,7 @@ function testRuntimeMapping() {
   await testOkruEndToEndInSandbox();
   await testLatinoSourceEndToEndInSandbox();
   await testHungSourceIsCutOffOnItsOwn();
+  await testNoLongTimerOutlivesThePlugin();
   await testStuckSourceGivesUpOnTime();
   await testAnswersEarlyAndKeepsPartialResults();
   await testResultSink();

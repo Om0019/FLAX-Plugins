@@ -25,6 +25,40 @@
     g.clearInterval = function () {};
   }
 
+  // ---- timers: a host may keep a plugin "running" until every timer it ever scheduled has
+  // fired, cleared or not. A 12 s budget timer then holds every plugin for 12 s even when it
+  // finished in one. So no long timer is ever armed: a delay is a chain of short native
+  // timers that re-checks the clock, and clearTimeout stops the chain at once.
+  if (!spinTimers) {
+    var nativeSet = g.setTimeout;
+    var nativeClear = typeof g.clearTimeout === 'function' ? g.clearTimeout : function () {};
+    var CHUNK_MS = 150;
+    var chains = {};
+    var chainId = 0;
+    g.setTimeout = function (fn, ms) {
+      var id = ++chainId;
+      var due = Date.now() + (Number(ms) || 0);
+      var args = Array.prototype.slice.call(arguments, 2);
+      function arm() {
+        var left = due - Date.now();
+        chains[id] = nativeSet(function () {
+          if (!(id in chains)) return;
+          if (due - Date.now() > 0) { arm(); return; }
+          delete chains[id];
+          fn.apply(null, args);
+        }, Math.max(0, Math.min(left, CHUNK_MS)));
+      }
+      arm();
+      return id;
+    };
+    g.clearTimeout = function (id) {
+      if (!(id in chains)) return;
+      var handle = chains[id];
+      delete chains[id];
+      nativeClear(handle);
+    };
+  }
+
   // ---- URL / URLSearchParams: Nuvio's are partial (searchParams.set() does not reach
   // href), and the scrapers build request URLs that way. Replaced only when broken.
   function enc(s) { return encodeURIComponent(s).replace(/%20/g, '+').replace(/[!'()~]/g, function (c) { return '%' + c.charCodeAt(0).toString(16).toUpperCase(); }); }

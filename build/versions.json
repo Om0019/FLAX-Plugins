@@ -1,26 +1,26 @@
 {
   "cinecalidad": {
-    "version": "1.2.0",
-    "sha": "b7d73759fe35c16b872c49b392aa1797b596f1fc9f0d17e08b274482147b4472"
+    "version": "1.2.1",
+    "sha": "692353312e74f5086af0f30935f286e7d80f2283a968ed008dd334c1983ae628"
   },
   "embed69": {
-    "version": "1.2.0",
-    "sha": "b52f12e3c35b8ee2ef556444ee1cbd4a1265d007cd4fcec10f5d341bb205ef43"
+    "version": "1.2.1",
+    "sha": "ca79d0b0ec367f5571d76088e61b2e2f4ca849d5ffd7b69882dfc6c7f19a5043"
   },
   "lamovie": {
-    "version": "1.2.0",
-    "sha": "f90d5bdc77960e80f249ccd0c3347403d32dd7dd2581aaccddcd5c3a11b6aef8"
+    "version": "1.2.1",
+    "sha": "ffecbf9236e846f51a9606012536ae28295f77f5998466dec279ba7d71c5f32f"
   },
   "okru": {
-    "version": "1.2.0",
-    "sha": "7782523303dae02879c0217ca50dfce5bed8315fbbee14dc03ad8254bde735f3"
+    "version": "1.2.1",
+    "sha": "6a2a7fe2fafec7492daa9ee1c2db8ffbcf00f7d6818cc417bfe1e6daa300308d"
   },
   "pelispedia": {
-    "version": "1.2.0",
-    "sha": "c9bb97935af37d0ee550401c4f4d178d48ceccf9d96638db8010c2fb80a44a69"
+    "version": "1.2.1",
+    "sha": "fa78e960a60df9d167877af18f60c2e2588d82b959165c7f8575316a46acc368"
   },
   "sololatino": {
-    "version": "1.2.0",
-    "sha": "b6c94abb6cefca15f872995e0e7446d4e5eeb66e01576e18cbf846795b1bc357"
+    "version": "1.2.1",
+    "sha": "525439d135214365890a34e9671896ad0f2d5b087c357d6791ef471d67ef28fe"
   }
 }
