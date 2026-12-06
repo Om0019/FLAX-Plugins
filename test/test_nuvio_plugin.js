@@ -277,6 +277,23 @@ async function testResultSink() {
   setResultSink(null);
 }
 
+async function testHungSourceIsCutOffOnItsOwn() {
+  // Every site answers "nothing" at once, except Cinecalidad's, which never answers.
+  const never = new Promise(() => {});
+  const { exports, sandbox } = loadProvider('flax', (url) => {
+    const u = String(url);
+    if (u.includes('api.themoviedb.org/3/movie/550?')) return Promise.resolve(nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15' }));
+    if (u.includes('translations')) return Promise.resolve(nuvioResponse(200, { translations: [] }));
+    if (u.includes('cinecalidad')) return never;
+    return Promise.resolve(nuvioResponse(404, {}));
+  });
+  sandbox.SCRAPER_SETTINGS = { sourceTimeoutMs: 400 }; // overall budget stays at its 12s default
+  const t0 = Date.now();
+  assert.strictEqual(JSON.stringify(await exports.getStreams('550', 'movie', null, null)), '[]');
+  const took = Date.now() - t0;
+  assert.ok(took >= 380 && took < 3000, `hung source held the provider for ${took}ms, expected ~400`);
+}
+
 async function testStuckSourceGivesUpOnTime() {
   const never = new Promise(() => {});
   const tmdbOk = (u) => u.includes('api.themoviedb.org/3/movie/550?')
@@ -378,6 +395,7 @@ function testRuntimeMapping() {
   await testBundlesAreSandboxSafe();
   await testOkruEndToEndInSandbox();
   await testLatinoSourceEndToEndInSandbox();
+  await testHungSourceIsCutOffOnItsOwn();
   await testStuckSourceGivesUpOnTime();
   await testAnswersEarlyAndKeepsPartialResults();
   await testResultSink();

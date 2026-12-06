@@ -3112,6 +3112,7 @@ var require_runtime = __commonJS({
     var BUDGET_MS = 12e3;
     var GRACE_MS = 2500;
     var ENOUGH_STREAMS = 8;
+    var SOURCE_MS = 6e3;
     var ALTERNATIVE_TITLES_MAX_WAIT_MS = 1e3;
     function parseId(raw) {
       const value = String(raw == null ? "" : raw).trim();
@@ -3272,16 +3273,29 @@ var require_runtime = __commonJS({
           const extraTitles = yield resolveExtraTitles(type, info, pendingAlternatives);
           console.log(`[${label}] "${info.title}" (${info.year}) ${type} S${seasonNum} E${episodeNum}, ${sources.length} sources`);
           yield Promise.all(sources.map((source) => __async(null, null, function* () {
+            const own = new AbortController();
+            const stop = () => own.abort();
+            if (signal) {
+              if (signal.aborted) stop();
+              else signal.addEventListener("abort", stop);
+            }
             try {
-              const raw = source.run ? yield source.run({ info, type, season: seasonNum, episode: episodeNum, signal }) : yield source.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
-                signal,
+              const job = source.run ? source.run({ info, type, season: seasonNum, episode: episodeNum, signal: own.signal }) : source.scrape(info.title, info.originalTitle, info.year, type, seasonNum, episodeNum, {
+                signal: own.signal,
                 extraTitles,
                 tmdbId: info.tmdbId,
                 imdbId: info.imdbId
               });
+              job.catch(() => {
+              });
+              const sourceMs = numberSetting("sourceTimeoutMs", SOURCE_MS, 100, 5e4);
+              const raw = yield withDeadline(job, sourceMs);
+              if (raw === null) console.log(`[${source.label}] gave up after ${sourceMs}ms`);
               for (const stream of raw || []) add(stream, { template: source.template !== false });
             } catch (error) {
               console.warn(`[${source.label}] failed:`, error && error.message);
+            } finally {
+              own.abort();
             }
           })));
         }));
