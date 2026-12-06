@@ -261,10 +261,10 @@ var __async = (__this, __arguments, generator) => {
   });
 };
 
-// nuvio/shims/process.js
+// build/shims/process.js
 var env, process;
 var init_process = __esm({
-  "nuvio/shims/process.js"() {
+  "build/shims/process.js"() {
     env = {};
     if (typeof globalThis !== "undefined" && globalThis.TMDB_API_KEY) env.TMDB_API_KEY = globalThis.TMDB_API_KEY;
     process = { env };
@@ -2053,10 +2053,10 @@ var require_buffer = __commonJS({
   }
 });
 
-// nuvio/shims/buffer-global.js
+// build/shims/buffer-global.js
 var import_buffer;
 var init_buffer_global = __esm({
-  "nuvio/shims/buffer-global.js"() {
+  "build/shims/buffer-global.js"() {
     import_buffer = __toESM(require_buffer());
   }
 });
@@ -3019,9 +3019,9 @@ var require_stream_template = __commonJS({
   }
 });
 
-// nuvio/lib/runtime.js
+// build/lib/runtime.js
 var require_runtime = __commonJS({
-  "nuvio/lib/runtime.js"(exports2, module2) {
+  "build/lib/runtime.js"(exports2, module2) {
     init_process();
     init_buffer_global();
     var tmdb = require_tmdb();
@@ -3177,7 +3177,7 @@ var require_runtime = __commonJS({
   }
 });
 
-// nuvio/entries/okru.js
+// build/entries/okru.js
 init_process();
 init_buffer_global();
 var okru = require_okru();
