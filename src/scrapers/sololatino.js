@@ -6,6 +6,7 @@ const { firstResultInOrder } = require('../concurrency');
 const { createTtlCache } = require('../ttl-cache');
 const TOKEN_CONCURRENCY = 3;
 const SEARCH_TIMEOUT_MS = 4500;
+const MAX_PARALLEL_TITLES = 5;
 const PAGE_TIMEOUT_MS = 5500;
 const API_TIMEOUT_MS = 5000;
 const PROBE_TIMEOUT_MS = 2500;
@@ -522,36 +523,34 @@ async function scrape(title, originalTitle, year, type, season, episode, options
   }
 
   try {
-    const racedTitles = originalTitle && cleanText(originalTitle) !== cleanText(title)
-      ? [title, originalTitle]
-      : [title];
-    let bestMatch = await raceTitleSearches(racedTitles, performSearch);
-
-    const triedClean = new Set([cleanText(title), cleanText(originalTitle)]);
-    for (const extraTitle of extraTitles) {
-      if (bestMatch || hostRefused) break;
-      const cleanExtra = cleanText(extraTitle);
-      if (!cleanExtra || triedClean.has(cleanExtra)) continue;
-      triedClean.add(cleanExtra);
-      console.log(`SoloLatino: No match yet, trying alternative title "${extraTitle}"`);
-      bestMatch = await performSearch(extraTitle);
+    // PLUGIN ONLY: every title is searched at once (priority order still decides the winner)
+    // and every guessed page address is probed at once. Done one after another, a title the
+    // site does not have cost a round trip per title and per guess, and on a slow site that
+    // alone used up the whole time limit.
+    const triedClean = new Set();
+    const searchTitles = [];
+    for (const candidateTitle of [title, originalTitle, ...extraTitles]) {
+      const clean = cleanText(candidateTitle);
+      if (!clean || triedClean.has(clean)) continue;
+      triedClean.add(clean);
+      searchTitles.push(candidateTitle);
     }
+    let bestMatch = await raceTitleSearches(searchTitles.slice(0, MAX_PARALLEL_TITLES), performSearch);
 
-    if (!bestMatch) {
-      for (const candidate of buildFallbackUrls(type, title, originalTitle, extraTitles)) {
+    if (!bestMatch && refusalCache.get(REFUSAL_KEY) === undefined) {
+      const guesses = buildFallbackUrls(type, title, originalTitle, extraTitles);
+      bestMatch = await raceTitleSearches(guesses, async (candidate) => {
         // A page refusal means the whole host is turning us away; stop guessing.
-        if (refusalCache.get(REFUSAL_KEY) !== undefined) break;
+        if (refusalCache.get(REFUSAL_KEY) !== undefined) return null;
         try {
           const probedCandidate = await probeFallbackCandidate(candidate, year, userAgent, signal);
-          if (probedCandidate) {
-            console.log(`SoloLatino: Using direct URL fallback ${probedCandidate.url}`);
-            bestMatch = probedCandidate;
-            break;
-          }
+          if (probedCandidate) console.log(`SoloLatino: Using direct URL fallback ${probedCandidate.url}`);
+          return probedCandidate || null;
         } catch (err) {
           console.warn(`SoloLatino: Fallback probe failed for ${candidate.url}:`, err.message);
+          return null;
         }
-      }
+      });
     }
 
     if (!bestMatch) {

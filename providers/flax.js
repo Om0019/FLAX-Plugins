@@ -4667,6 +4667,7 @@ var require_sololatino = __commonJS({
     var { createTtlCache } = require_ttl_cache();
     var TOKEN_CONCURRENCY = 3;
     var SEARCH_TIMEOUT_MS = 4500;
+    var MAX_PARALLEL_TITLES = 5;
     var PAGE_TIMEOUT_MS = 5500;
     var API_TIMEOUT_MS = 5e3;
     var PROBE_TIMEOUT_MS = 2500;
@@ -5079,31 +5080,28 @@ var require_sololatino = __commonJS({
           });
         }
         try {
-          const racedTitles = originalTitle && cleanText(originalTitle) !== cleanText(title) ? [title, originalTitle] : [title];
-          let bestMatch = yield raceTitleSearches(racedTitles, performSearch);
-          const triedClean = /* @__PURE__ */ new Set([cleanText(title), cleanText(originalTitle)]);
-          for (const extraTitle of extraTitles) {
-            if (bestMatch || hostRefused) break;
-            const cleanExtra = cleanText(extraTitle);
-            if (!cleanExtra || triedClean.has(cleanExtra)) continue;
-            triedClean.add(cleanExtra);
-            console.log(`SoloLatino: No match yet, trying alternative title "${extraTitle}"`);
-            bestMatch = yield performSearch(extraTitle);
+          const triedClean = /* @__PURE__ */ new Set();
+          const searchTitles = [];
+          for (const candidateTitle of [title, originalTitle, ...extraTitles]) {
+            const clean = cleanText(candidateTitle);
+            if (!clean || triedClean.has(clean)) continue;
+            triedClean.add(clean);
+            searchTitles.push(candidateTitle);
           }
-          if (!bestMatch) {
-            for (const candidate of buildFallbackUrls(type, title, originalTitle, extraTitles)) {
-              if (refusalCache.get(REFUSAL_KEY) !== void 0) break;
+          let bestMatch = yield raceTitleSearches(searchTitles.slice(0, MAX_PARALLEL_TITLES), performSearch);
+          if (!bestMatch && refusalCache.get(REFUSAL_KEY) === void 0) {
+            const guesses = buildFallbackUrls(type, title, originalTitle, extraTitles);
+            bestMatch = yield raceTitleSearches(guesses, (candidate) => __async(null, null, function* () {
+              if (refusalCache.get(REFUSAL_KEY) !== void 0) return null;
               try {
                 const probedCandidate = yield probeFallbackCandidate(candidate, year, userAgent, signal);
-                if (probedCandidate) {
-                  console.log(`SoloLatino: Using direct URL fallback ${probedCandidate.url}`);
-                  bestMatch = probedCandidate;
-                  break;
-                }
+                if (probedCandidate) console.log(`SoloLatino: Using direct URL fallback ${probedCandidate.url}`);
+                return probedCandidate || null;
               } catch (err) {
                 console.warn(`SoloLatino: Fallback probe failed for ${candidate.url}:`, err.message);
+                return null;
               }
-            }
+            }));
           }
           if (!bestMatch) {
             console.log(`SoloLatino: No matching content found for "${title}"`);
@@ -5279,6 +5277,7 @@ var require_cinecalidad = __commonJS({
     var { fetchTextWithTimeout, fetchWithTimeout } = require_http();
     var { cleanText, extractCandidateYears, mapWithConcurrency, raceTitleSearches } = require_common();
     var SEARCH_TIMEOUT_MS = 4500;
+    var MAX_PARALLEL_TITLES = 5;
     var PAGE_TIMEOUT_MS = 5500;
     var EXTERNAL_DOWNLOAD_CONCURRENCY = 3;
     var VALIDATION_TIMEOUT_MS = 2500;
@@ -5513,17 +5512,15 @@ var require_cinecalidad = __commonJS({
           });
         }
         try {
-          const racedTitles = originalTitle && cleanText(originalTitle) !== cleanText(title) ? [title, originalTitle] : [title];
-          let bestMatch = yield raceTitleSearches(racedTitles, performSearch);
-          const triedClean = /* @__PURE__ */ new Set([cleanText(title), cleanText(originalTitle)]);
-          for (const extraTitle of extraTitles) {
-            if (bestMatch) break;
-            const cleanExtra = cleanText(extraTitle);
-            if (!cleanExtra || triedClean.has(cleanExtra)) continue;
-            triedClean.add(cleanExtra);
-            console.log(`Cinecalidad: No match yet, trying alternative title "${extraTitle}"`);
-            bestMatch = yield performSearch(extraTitle);
+          const triedClean = /* @__PURE__ */ new Set();
+          const searchTitles = [];
+          for (const candidateTitle of [title, originalTitle, ...extraTitles]) {
+            const clean = cleanText(candidateTitle);
+            if (!clean || triedClean.has(clean)) continue;
+            triedClean.add(clean);
+            searchTitles.push(candidateTitle);
           }
+          const bestMatch = yield raceTitleSearches(searchTitles.slice(0, MAX_PARALLEL_TITLES), performSearch);
           if (!bestMatch) {
             console.log(`Cinecalidad: No matching content found for "${title}"`);
             return [];
@@ -5721,6 +5718,7 @@ var require_lamovie = __commonJS({
     var BASE_URL = "https://lamovie.org";
     var API_URL = `${BASE_URL}/wp-api/v1`;
     var SEARCH_TIMEOUT_MS = 6e3;
+    var MAX_PARALLEL_QUERIES = 5;
     var PLAYER_TIMEOUT_MS = 5500;
     var EPISODES_TIMEOUT_MS = 5e3;
     var PLAYER_CONCURRENCY = 4;
@@ -5814,13 +5812,7 @@ var require_lamovie = __commonJS({
             }
           });
         }
-        const racedMatch = yield raceTitleSearches(queries.slice(0, 2), runQuery);
-        if (racedMatch) return racedMatch;
-        for (const query of queries.slice(2)) {
-          const match = yield runQuery(query);
-          if (match) return match;
-        }
-        return null;
+        return raceTitleSearches(queries.slice(0, MAX_PARALLEL_QUERIES), runQuery);
       });
     }
     function getEpisodePostId(seriesId, season, episode, userAgent, signal) {

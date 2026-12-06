@@ -229,6 +229,39 @@ async function testAnswersEarlyAndKeepsPartialResults() {
   assert.ok(Date.now() - t0 < 1500);
 }
 
+async function testNoResultsFinishInOneOrTwoRoundTrips() {
+  // A title the site simply does not have: every request answers 200 with an empty page.
+  // Titles and guessed addresses are tried at once, so the cost is a couple of round trips,
+  // not one per title (that used to eat the whole time limit on a slow site).
+  const LATENCY = 300;
+  const real = global.fetch;
+  const hits = [];
+  global.fetch = async (url) => {
+    hits.push(String(url));
+    await new Promise((r) => setTimeout(r, LATENCY));
+    const json = /wp-api|themoviedb/.test(String(url));
+    return new Response(json ? JSON.stringify({ data: { posts: [] } }) : '<html><body>Sin resultados</body></html>', { status: 200, headers: { 'content-type': json ? 'application/json' : 'text/html' } });
+  };
+  const quiet = { log: console.log, warn: console.warn, error: console.error };
+  console.log = console.warn = console.error = () => {};
+  try {
+    for (const [name, maxRoundTrips] of [['sololatino', 2], ['cinecalidad', 1], ['lamovie', 1]]) {
+      const scraper = require(`../src/scrapers/${name}`);
+      for (const [type, season, episode] of [['movie', null, null], ['series', 1, 1]]) {
+        hits.length = 0;
+        const t0 = Date.now();
+        const out = await scraper.scrape('La Casa Imaginaria', 'The Imaginary House', 2021, type, season, episode, { tmdbId: '999999', extraTitles: ['Casa Fantasma', 'Otra Casa', 'Tercera Casa'] });
+        const took = Date.now() - t0;
+        assert.strictEqual(out.length, 0);
+        assert.ok(took < LATENCY * (maxRoundTrips + 0.8), `${name} ${type}: ${took}ms for a title that does not exist (${hits.length} requests)`);
+      }
+    }
+  } finally {
+    global.fetch = real;
+    Object.assign(console, quiet);
+  }
+}
+
 async function testResultSink() {
   const { mapWithConcurrency, setResultSink } = require('../src/scrapers/common');
   const seen = [];
@@ -348,5 +381,6 @@ function testRuntimeMapping() {
   await testStuckSourceGivesUpOnTime();
   await testAnswersEarlyAndKeepsPartialResults();
   await testResultSink();
+  await testNoResultsFinishInOneOrTwoRoundTrips();
   console.log('nuvio plugin tests passed');
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -43,7 +43,7 @@ Always commit the rebuilt `providers/`: Nuvio serves those files, not the source
 
 ### Keeping up with the Worker
 
-`src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/okru.js`, `src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Three small plugin-only differences to keep when copying: `okru.js` has a `direct` mode that returns device-bound links, `sololatino.js` guards `getSetCookie`, and `scrapers/common.js` has a result sink (`setResultSink`) that lets the plugin collect each stream the moment it resolves.
+`src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/okru.js`, `src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Plugin-only differences to keep when copying: `okru.js` has a `direct` mode that returns device-bound links, `sololatino.js` guards `getSetCookie`, `scrapers/common.js` has a result sink (`setResultSink`) that lets the plugin collect each stream the moment it resolves, and `sololatino.js`, `cinecalidad.js` and `lamovie.js` search all title variants (and SoloLatino probes its guessed addresses) at once instead of one after another, so a title the site doesn't have is a round trip or two, not eight.
 
 ### Differences from the Worker
 
