@@ -1,6 +1,6 @@
 {
-  "name": "FLAX Latino",
-  "version": "1.2.1",
+  "name": "Latino",
+  "version": "1.2.2",
   "description": "Spanish / Latino streams, resolved on your device. No server.",
   "author": "FLAX",
   "scrapers": [
@@ -86,25 +86,6 @@
       "description": "Latino dubs from PelisPedia",
       "version": "1.2.1",
       "filename": "providers/pelispedia.js",
-      "supportedTypes": [
-        "movie",
-        "tv"
-      ],
-      "enabled": true,
-      "contentLanguage": [
-        "es"
-      ],
-      "formats": [
-        "m3u8",
-        "mp4"
-      ]
-    },
-    {
-      "id": "okru",
-      "name": "OK.ru",
-      "description": "OK.ru uploads matched to the real runtime (clipped copies hidden)",
-      "version": "1.2.1",
-      "filename": "providers/okru.js",
       "supportedTypes": [
         "movie",
         "tv"
