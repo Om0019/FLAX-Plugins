@@ -5,7 +5,7 @@
 
 ## Install
 
-Nuvio → **Settings → Plugins** → add this repository URL, then enable the sources you want:
+Nuvio → **Settings → Plugins** → add this repository URL and keep **FLAX Latino** enabled:
 
 ```text
 https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/manifest.json
@@ -20,7 +20,7 @@ One provider, **FLAX Latino**, runs these sources together:
 | SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia | Spanish-title search, then the host extractors |
 | OK.ru | Matches uploads to the real runtime (±15%); clipped copies hidden |
 
-It is a single provider on purpose: Nuvio only runs a few plugins at a time, and a source that finds nothing keeps its slot until it times out, which delays the ones that did find streams. Sharing one slot, the sources race: it answers as soon as there are streams (2.5 s grace for the rest), cancels what is still running, and gives up after 12 s if nothing is found. Tune with `timeoutMs` / `graceMs` in the provider's settings.
+It is a single provider on purpose: Nuvio only runs a few plugins at a time, and a source that finds nothing keeps its slot until it times out, which delays the ones that did find streams. Sharing one slot, the sources race: it answers as soon as there are streams (2.5 s grace for the rest), cancels what is still running, and gives up after 12 s if nothing is found. The limits are read from `SCRAPER_SETTINGS.timeoutMs` / `graceMs` if Nuvio provides them (there is no settings screen for them yet).
 
 ## How this repo is organised
 
