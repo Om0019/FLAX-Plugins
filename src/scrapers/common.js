@@ -75,6 +75,22 @@ async function raceTitleSearches(titles, search) {
 }
 
 /**
+ * PLUGIN ONLY (not in the Worker's copy). A scraper hands back its streams only when every
+ * link has been tried, so one dead host holds back the good ones. The plugin runtime sets a
+ * sink here to receive each stream the moment it resolves, which lets it answer early.
+ */
+let resultSink = null;
+function setResultSink(fn) { resultSink = fn; }
+function reportResult(result) {
+  if (!resultSink || !result) return;
+  for (const item of Array.isArray(result) ? result : [result]) {
+    if (item && typeof item.url === 'string') {
+      try { resultSink(item); } catch { /* a sink must never break a scraper */ }
+    }
+  }
+}
+
+/**
  * Runs `worker` over `items` with at most `concurrency` in flight, collecting the
  * truthy results. Results arrive in completion order, not input order.
  */
@@ -86,7 +102,10 @@ async function mapWithConcurrency(items, concurrency, worker) {
     while (index < items.length) {
       const currentIndex = index++;
       const result = await worker(items[currentIndex], currentIndex);
-      if (result) results.push(result);
+      if (result) {
+        results.push(result);
+        reportResult(result);
+      }
     }
   }
 
@@ -102,5 +121,6 @@ module.exports = {
   extractCandidateYears,
   extractYear,
   mapWithConcurrency,
-  raceTitleSearches
+  raceTitleSearches,
+  setResultSink
 };

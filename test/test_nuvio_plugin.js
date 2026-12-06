@@ -103,7 +103,7 @@ async function testCryptoShim() {
 }
 
 async function testPolyfills() {
-  const { sandbox } = loadProvider('okru', () => Promise.reject(new Error('offline')));
+  const { sandbox } = loadProvider('flax', () => Promise.reject(new Error('offline')));
   const run = (code) => vm.runInContext(code, vm.createContext(sandbox));
   // sandbox has no URL/timers, so the bundle's banner had to supply them
   assert.strictEqual(run(`(function(){ var u = new URL('https://Host.test:443/a/b?x=1#h'); u.searchParams.set('y', 'a b'); u.searchParams.append('x', '2'); return u.toString(); })()`), 'https://host.test/a/b?x=1&y=a+b&x=2#h');
@@ -180,23 +180,78 @@ async function testOkruEndToEndInSandbox() {
     return Promise.resolve(nuvioResponse(404, ''));
   };
 
-  const { exports } = loadProvider('okru', fetchImpl);
+  const { exports } = loadProvider('flax', fetchImpl);
   const streams = plain(await exports.getStreams('7', 'movie', null, null));
-  assert.deepStrictEqual(streams.map((s) => s.name), ['OK.ru 720p', 'OK.ru 480p']);
+  assert.deepStrictEqual(streams.map((s) => s.name).sort(), ['OK.ru 480p', 'OK.ru 720p']);
   assert.ok(streams.every((s) => s.url.startsWith('https://vd1.okcdn.ru/') && s.url.includes('srcIp=')), 'direct, device-bound links');
   assert.ok(streams.every((s) => s.title.startsWith('1h 40m') && s.headers.Referer === 'https://ok.ru/'));
-  assert.deepStrictEqual(streams.map((s) => s.quality), ['720p', '480p']);
+  assert.deepStrictEqual(streams.map((s) => s.quality).sort(), ['480p', '720p']);
   assert.ok(bodies.length && bodies.every((b) => typeof b === 'string' && b.includes('st.v.sq=')), 'form body must reach the bridge as a string');
+}
+
+async function testAnswersEarlyAndKeepsPartialResults() {
+  const never = new Promise(() => {});
+  const lamovieHit = (u) => {
+    if (u.includes('api.themoviedb.org/3/movie/550?')) return nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15' });
+    if (u.includes('/translations')) return nuvioResponse(200, { translations: [] });
+    if (u.includes('/wp-api/v1/search')) return nuvioResponse(200, { data: { posts: [{ _id: 77, type: 'movies', title: 'El club de la pelea', original_title: 'Fight Club', slug: 'el-club-de-la-pelea' }] } });
+    if (u.includes('/wp-api/v1/player')) return nuvioResponse(200, { data: { embeds: [{ url: 'https://player.example.net/e/abc123', server: 'Vimeos', lang: 'Latino', quality: '1080p' }] } });
+    if (u.startsWith('https://player.example.net/')) return nuvioResponse(200, '<script>var p = {sources: [{file: "https://cdn.example.net/v/master.m3u8"}]};</script>', { 'content-type': 'text/html' });
+    return null;
+  };
+  // LaMovie answers; every other source's site hangs forever (the "stuck source" case).
+  const fetchImpl = (url) => { const hit = lamovieHit(String(url)); return hit ? Promise.resolve(hit) : never; };
+
+  // 1. answers shortly after the first stream (grace), not after the whole budget
+  let { exports, sandbox } = loadProvider('flax', fetchImpl);
+  sandbox.SCRAPER_SETTINGS = { timeoutMs: 8000, graceMs: 300 };
+  let t0 = Date.now();
+  let streams = plain(await exports.getStreams('550', 'movie', null, null));
+  let took = Date.now() - t0;
+  assert.strictEqual(streams.length, 1, JSON.stringify(streams));
+  assert.strictEqual(streams[0].url, 'https://cdn.example.net/v/master.m3u8');
+  assert.ok(took < 2000, `waited ${took}ms for sources that were never going to answer`);
+
+  // 2. the time limit hands back what was found instead of nothing
+  ({ exports, sandbox } = loadProvider('flax', fetchImpl));
+  sandbox.SCRAPER_SETTINGS = { timeoutMs: 700, graceMs: 30000 };
+  t0 = Date.now();
+  streams = plain(await exports.getStreams('550', 'movie', null, null));
+  took = Date.now() - t0;
+  assert.strictEqual(streams.length, 1, 'a stream found before the limit must not be thrown away');
+  assert.ok(took >= 650 && took < 2000, `limit took ${took}ms`);
+
+  // 3. nothing found anywhere -> [] at the limit
+  ({ exports, sandbox } = loadProvider('flax', () => never));
+  sandbox.SCRAPER_SETTINGS = { timeoutMs: 400 };
+  t0 = Date.now();
+  assert.strictEqual(JSON.stringify(await exports.getStreams('550', 'movie', null, null)), '[]');
+  assert.ok(Date.now() - t0 < 1500);
+}
+
+async function testResultSink() {
+  const { mapWithConcurrency, setResultSink } = require('../src/scrapers/common');
+  const seen = [];
+  setResultSink((r) => seen.push(r.url));
+  const out = await mapWithConcurrency([1, 2, 3, 4], 2, async (n) => (n === 3 ? null : n === 4 ? [{ url: 'https://d' }, { nope: 1 }] : { url: `https://${n}` }));
+  setResultSink(null);
+  assert.strictEqual(out.length, 3);
+  assert.deepStrictEqual(seen.sort(), ['https://1', 'https://2', 'https://d']);
+  // no sink: behaves exactly as before, and a throwing sink can't break a scraper
+  assert.strictEqual((await mapWithConcurrency([1], 1, async () => ({ url: 'https://x' }))).length, 1);
+  setResultSink(() => { throw new Error('boom'); });
+  assert.strictEqual((await mapWithConcurrency([1], 1, async () => ({ url: 'https://x' }))).length, 1);
+  setResultSink(null);
 }
 
 async function testStuckSourceGivesUpOnTime() {
   const never = new Promise(() => {});
   const tmdbOk = (u) => u.includes('api.themoviedb.org/3/movie/550?')
     ? nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15' })
-    : u.includes('alternative_titles') ? nuvioResponse(200, { titles: [] }) : null;
+    : u.includes('translations') ? nuvioResponse(200, { translations: [] }) : null;
 
   // 1. the source's search never answers -> [] shortly after the budget, not after 15s
-  let { exports, sandbox } = loadProvider('lamovie', (url) => tmdbOk(String(url)) ? Promise.resolve(tmdbOk(String(url))) : never);
+  let { exports, sandbox } = loadProvider('flax', (url) => tmdbOk(String(url)) ? Promise.resolve(tmdbOk(String(url))) : never);
   sandbox.SCRAPER_SETTINGS = { timeoutMs: 300 };
   let t0 = Date.now();
   assert.strictEqual(JSON.stringify(await exports.getStreams('550', 'movie', null, null)), '[]');
@@ -205,7 +260,7 @@ async function testStuckSourceGivesUpOnTime() {
 
   // 2. a request that is slow to answer must not be followed by more requests once the budget is gone
   const calls = [];
-  ({ exports, sandbox } = loadProvider('lamovie', (url) => {
+  ({ exports, sandbox } = loadProvider('flax', (url) => {
     const u = String(url);
     calls.push({ u, at: Date.now() });
     const ok = tmdbOk(u);
@@ -222,7 +277,7 @@ async function testStuckSourceGivesUpOnTime() {
 
   // 3. nothing keeps spinning once the result is out (TV timer stand-in): a timer left over from
   //    an abandoned request must not fire afterwards
-  ({ exports, sandbox } = loadProvider('lamovie', (url) => {
+  ({ exports, sandbox } = loadProvider('flax', (url) => {
     const u = String(url);
     if (tmdbOk(u)) return Promise.resolve(tmdbOk(u));
     vm.runInContext('setTimeout(function () { globalThis.leftover = true; }, 500)', sandbox);
@@ -242,7 +297,7 @@ async function testLatinoSourceEndToEndInSandbox() {
     const u = String(url);
     seen.push(u);
     if (u.includes('api.themoviedb.org/3/movie/550?')) return Promise.resolve(nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15', external_ids: { imdb_id: 'tt0137523' } }));
-    if (u.includes('api.themoviedb.org/3/movie/550/alternative_titles')) return Promise.resolve(nuvioResponse(200, { titles: [] }));
+    if (u.includes('/translations')) return Promise.resolve(nuvioResponse(200, { translations: [] }));
     if (u.includes('/wp-api/v1/search')) {
       assert.ok(/[?&]q=/.test(u) && /postType=any/.test(u), `search url lost its params: ${u}`);
       return Promise.resolve(nuvioResponse(200, { data: { posts: [{ _id: 77, type: 'movies', title: 'El club de la pelea', original_title: 'Fight Club', slug: 'el-club-de-la-pelea' }] } }));
@@ -254,7 +309,7 @@ async function testLatinoSourceEndToEndInSandbox() {
     if (u.startsWith('https://player.example.net/')) return Promise.resolve(nuvioResponse(200, '<html><script>var player = {sources: [{file: "https://cdn.example.net/v/master.m3u8"}]};</script></html>', { 'content-type': 'text/html' }));
     return Promise.resolve(nuvioResponse(404, ''));
   };
-  const { exports } = loadProvider('lamovie', fetchImpl);
+  const { exports } = loadProvider('flax', fetchImpl);
   const streams = plain(await exports.getStreams('550', 'movie', null, null));
   assert.strictEqual(streams.length, 1, JSON.stringify({ streams, seen }));
   assert.strictEqual(streams[0].url, 'https://cdn.example.net/v/master.m3u8');
@@ -291,5 +346,7 @@ function testRuntimeMapping() {
   await testOkruEndToEndInSandbox();
   await testLatinoSourceEndToEndInSandbox();
   await testStuckSourceGivesUpOnTime();
+  await testAnswersEarlyAndKeepsPartialResults();
+  await testResultSink();
   console.log('nuvio plugin tests passed');
 })().catch((error) => { console.error(error); process.exit(1); });
