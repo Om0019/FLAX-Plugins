@@ -1,6 +1,6 @@
 {
   "name": "Latino",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Spanish / Latino streams, resolved on your device. No server.",
   "author": "FLAX",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "sololatino",
       "name": "SoloLatino",
       "description": "Latino dubs from SoloLatino",
-      "version": "1.2.1",
+      "version": "1.2.3",
       "filename": "providers/sololatino.js",
       "supportedTypes": [
         "movie",
@@ -21,13 +21,14 @@
       "formats": [
         "m3u8",
         "mp4"
-      ]
+      ],
+      "logo": "https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/logos/sololatino.png"
     },
     {
       "id": "cinecalidad",
       "name": "Cinecalidad",
       "description": "Latino dubs from Cinecalidad",
-      "version": "1.2.1",
+      "version": "1.2.3",
       "filename": "providers/cinecalidad.js",
       "supportedTypes": [
         "movie",
@@ -40,13 +41,14 @@
       "formats": [
         "m3u8",
         "mp4"
-      ]
+      ],
+      "logo": "https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/logos/cinecalidad.png"
     },
     {
       "id": "lamovie",
       "name": "LaMovie",
       "description": "Latino dubs from LaMovie",
-      "version": "1.2.1",
+      "version": "1.2.3",
       "filename": "providers/lamovie.js",
       "supportedTypes": [
         "movie",
@@ -59,7 +61,8 @@
       "formats": [
         "m3u8",
         "mp4"
-      ]
+      ],
+      "logo": "https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/logos/lamovie.png"
     },
     {
       "id": "embed69",
@@ -84,7 +87,7 @@
       "id": "pelispedia",
       "name": "PelisPedia",
       "description": "Latino dubs from PelisPedia",
-      "version": "1.2.1",
+      "version": "1.2.3",
       "filename": "providers/pelispedia.js",
       "supportedTypes": [
         "movie",
@@ -97,7 +100,8 @@
       "formats": [
         "m3u8",
         "mp4"
-      ]
+      ],
+      "logo": "https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/logos/pelispedia.png"
     }
   ]
 }
