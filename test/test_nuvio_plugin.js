@@ -163,33 +163,6 @@ async function testBundlesAreSandboxSafe() {
   }
 }
 
-async function testOkruEndToEndInSandbox() {
-  const MIN = 60000;
-  const esc = (o) => JSON.stringify(o).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  const searchPage = (list) => `<video-search-result data-props="${esc({ videos: { list: list.map(([id, title, ms]) => ({ movie: { id, title, duration: ms, thumbnail: { big: 'https://i.test/p.jpg' } } })) } })}"></video-search-result>`;
-  const embedPage = (videos) => `<div data-module="OKVideo" data-options="${esc({ flashvars: { metadata: JSON.stringify({ movie: { title: 'x' }, videos }) } })}"></div>`;
-  const bodies = [];
-
-  const fetchImpl = (url, init = {}) => {
-    const u = String(url);
-    if (u.includes('api.themoviedb.org/3/movie/7?')) return Promise.resolve(nuvioResponse(200, { title: 'A Film', original_title: 'A Film', runtime: 100, release_date: '2020-01-01' }));
-    if (u.includes('/video/search')) {
-      bodies.push(init.body);
-      return Promise.resolve(nuvioResponse(200, searchPage([['1', 'A Film 2020', 100 * MIN], ['2', 'A Film 2020 (cut)', 9 * MIN], ['3', 'A Film trailer', 100 * MIN]])));
-    }
-    if (u.includes('/videoembed/1')) return Promise.resolve(nuvioResponse(200, embedPage([{ name: 'hd', url: 'https://vd1.okcdn.ru/?srcIp=1.2.3.4&id=9' }, { name: 'sd', url: 'https://vd1.okcdn.ru/?srcIp=1.2.3.4&id=8' }])));
-    return Promise.resolve(nuvioResponse(404, ''));
-  };
-
-  const { exports } = loadProvider('okru', fetchImpl);
-  const streams = plain(await exports.getStreams('7', 'movie', null, null));
-  assert.deepStrictEqual(streams.map((s) => s.name).sort(), ['OK.ru 480p', 'OK.ru 720p']);
-  assert.ok(streams.every((s) => s.url.startsWith('https://vd1.okcdn.ru/') && s.url.includes('srcIp=')), 'direct, device-bound links');
-  assert.ok(streams.every((s) => s.title.startsWith('1h 40m') && s.headers.Referer === 'https://ok.ru/'));
-  assert.deepStrictEqual(streams.map((s) => s.quality).sort(), ['480p', '720p']);
-  assert.ok(bodies.length && bodies.every((b) => typeof b === 'string' && b.includes('st.v.sq=')), 'form body must reach the bridge as a string');
-}
-
 async function testAnswersEarlyAndKeepsPartialResults() {
   const never = new Promise(() => {});
   const lamovieHit = (u) => {
@@ -410,7 +383,6 @@ function testRuntimeMapping() {
   testRuntimeMapping();
   testManifestShape();
   await testBundlesAreSandboxSafe();
-  await testOkruEndToEndInSandbox();
   await testLatinoSourceEndToEndInSandbox();
   await testHungSourceIsCutOffOnItsOwn();
   await testNoLongTimerOutlivesThePlugin();

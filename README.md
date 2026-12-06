@@ -5,7 +5,7 @@
 
 ## Install
 
-Nuvio → **Settings → Plugins** → add this repository URL and keep **FLAX Latino** enabled:
+Nuvio → **Settings → Plugins** → add this repository URL and keep the **Latino** plugins enabled:
 
 ```text
 https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/manifest.json
@@ -13,12 +13,11 @@ https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/manifest.json
 
 Plugins are only available in Nuvio builds that ship them (sideloaded / non-store builds).
 
-Six separate plugins, each one source, so you can switch them on and off in Nuvio:
+Five separate plugins, each one source, so you can switch them on and off in Nuvio:
 
 | Plugin | Notes |
 |---|---|
 | SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia | Spanish-title search, then the host extractors |
-| OK.ru | Matches uploads to the real runtime (±15%); clipped copies hidden |
 
 Each plugin stops as soon as it knows it has nothing: all title variants and guessed addresses are tried at once, so a title the site doesn't have costs one or two round trips. A plugin that hangs is cut off after 6 s (`SCRAPER_SETTINGS.sourceTimeoutMs`) and gives up after 12 s overall (`timeoutMs`); after that every further request is refused. There is no settings screen for these yet.
 
@@ -43,7 +42,7 @@ Always commit the rebuilt `providers/`: Nuvio serves those files, not the source
 
 ### Keeping up with the Worker
 
-`src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/okru.js`, `src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Plugin-only differences to keep when copying: `okru.js` has a `direct` mode that returns device-bound links, `sololatino.js` guards `getSetCookie`, `scrapers/common.js` has a result sink (`setResultSink`) that lets the plugin collect each stream the moment it resolves, and `sololatino.js`, `cinecalidad.js` and `lamovie.js` search all title variants (and SoloLatino probes its guessed addresses) at once instead of one after another, so a title the site doesn't have is a round trip or two, not eight.
+`src/` is a copy, not a link. If a scraper is fixed in FLAX-Addons, copy the same files over (`src/tmdb.js`, `src/http.js`, `src/unpacker.js`, `src/quality.js`, `src/stream-template.js`, `src/concurrency.js`, `src/ttl-cache.js`, `src/scrapers/{common,sololatino,cinecalidad,lamovie,embed69,pelispedia}.js`), then `npm test` and commit. Plugin-only differences to keep when copying: `sololatino.js` guards `getSetCookie`, `scrapers/common.js` has a result sink (`setResultSink`) that lets the plugin collect each stream the moment it resolves, and `sololatino.js`, `cinecalidad.js` and `lamovie.js` search all title variants (and SoloLatino probes its guessed addresses) at once instead of one after another, so a title the site doesn't have is a round trip or two, not eight.
 
 ### Differences from the Worker
 
@@ -51,6 +50,6 @@ Always commit the rebuilt `providers/`: Nuvio serves those files, not the source
 - No server-side probing, ranking or `/proxy`: Nuvio plays the list and gets stream `headers` directly.
 - Node's `crypto` is replaced by a crypto-js shim, `Buffer`/`process` are shimmed, and the bundle is Hermes-safe (async/await lowered).
 - Each plugin is its own bundle (`build/entries/<id>.js`). After a plugin answers or gives up, every further request is refused, so a stuck site can't keep working in the background.
-- AIOStreams and YouTube are not included.
+- AIOStreams, YouTube and OK.ru are not included.
 
 Not run in the real Nuvio app from CI; try each source in-app after a change. Nuvio's cheerio is a smaller, jsoup-based version and its fetch limits page size.
