@@ -1,6 +1,6 @@
 {
   "name": "Latino",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Spanish / Latino streams, resolved on your device. No server.",
   "author": "FLAX",
   "scrapers": [
@@ -8,7 +8,7 @@
       "id": "sololatino",
       "name": "SoloLatino",
       "description": "Latino dubs from SoloLatino",
-      "version": "1.2.3",
+      "version": "1.2.5",
       "filename": "providers/sololatino.js",
       "supportedTypes": [
         "movie",
@@ -28,7 +28,7 @@
       "id": "cinecalidad",
       "name": "Cinecalidad",
       "description": "Latino dubs from Cinecalidad",
-      "version": "1.2.3",
+      "version": "1.2.5",
       "filename": "providers/cinecalidad.js",
       "supportedTypes": [
         "movie",
@@ -48,7 +48,7 @@
       "id": "lamovie",
       "name": "LaMovie",
       "description": "Latino dubs from LaMovie",
-      "version": "1.2.3",
+      "version": "1.2.5",
       "filename": "providers/lamovie.js",
       "supportedTypes": [
         "movie",
@@ -68,7 +68,7 @@
       "id": "embed69",
       "name": "Embed69",
       "description": "Latino dubs from Embed69",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "filename": "providers/embed69.js",
       "supportedTypes": [
         "movie",
@@ -88,7 +88,7 @@
       "id": "pelispedia",
       "name": "PelisPedia",
       "description": "Latino dubs from PelisPedia",
-      "version": "1.2.3",
+      "version": "1.2.5",
       "filename": "providers/pelispedia.js",
       "supportedTypes": [
         "movie",
