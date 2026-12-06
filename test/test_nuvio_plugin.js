@@ -103,7 +103,7 @@ async function testCryptoShim() {
 }
 
 async function testPolyfills() {
-  const { sandbox } = loadProvider('flax', () => Promise.reject(new Error('offline')));
+  const { sandbox } = loadProvider('lamovie', () => Promise.reject(new Error('offline')));
   const run = (code) => vm.runInContext(code, vm.createContext(sandbox));
   // sandbox has no URL/timers, so the bundle's banner had to supply them
   assert.strictEqual(run(`(function(){ var u = new URL('https://Host.test:443/a/b?x=1#h'); u.searchParams.set('y', 'a b'); u.searchParams.append('x', '2'); return u.toString(); })()`), 'https://host.test/a/b?x=1&y=a+b&x=2#h');
@@ -180,7 +180,7 @@ async function testOkruEndToEndInSandbox() {
     return Promise.resolve(nuvioResponse(404, ''));
   };
 
-  const { exports } = loadProvider('flax', fetchImpl);
+  const { exports } = loadProvider('okru', fetchImpl);
   const streams = plain(await exports.getStreams('7', 'movie', null, null));
   assert.deepStrictEqual(streams.map((s) => s.name).sort(), ['OK.ru 480p', 'OK.ru 720p']);
   assert.ok(streams.every((s) => s.url.startsWith('https://vd1.okcdn.ru/') && s.url.includes('srcIp=')), 'direct, device-bound links');
@@ -199,11 +199,10 @@ async function testAnswersEarlyAndKeepsPartialResults() {
     if (u.startsWith('https://player.example.net/')) return nuvioResponse(200, '<script>var p = {sources: [{file: "https://cdn.example.net/v/master.m3u8"}]};</script>', { 'content-type': 'text/html' });
     return null;
   };
-  // LaMovie answers; every other source's site hangs forever (the "stuck source" case).
   const fetchImpl = (url) => { const hit = lamovieHit(String(url)); return hit ? Promise.resolve(hit) : never; };
 
-  // 1. answers shortly after the first stream (grace), not after the whole budget
-  let { exports, sandbox } = loadProvider('flax', fetchImpl);
+  // 1. answers as soon as the stream exists, not after the whole budget
+  let { exports, sandbox } = loadProvider('lamovie', fetchImpl);
   sandbox.SCRAPER_SETTINGS = { timeoutMs: 8000, graceMs: 300 };
   let t0 = Date.now();
   let streams = plain(await exports.getStreams('550', 'movie', null, null));
@@ -212,17 +211,8 @@ async function testAnswersEarlyAndKeepsPartialResults() {
   assert.strictEqual(streams[0].url, 'https://cdn.example.net/v/master.m3u8');
   assert.ok(took < 2000, `waited ${took}ms for sources that were never going to answer`);
 
-  // 2. the time limit hands back what was found instead of nothing
-  ({ exports, sandbox } = loadProvider('flax', fetchImpl));
-  sandbox.SCRAPER_SETTINGS = { timeoutMs: 700, graceMs: 30000 };
-  t0 = Date.now();
-  streams = plain(await exports.getStreams('550', 'movie', null, null));
-  took = Date.now() - t0;
-  assert.strictEqual(streams.length, 1, 'a stream found before the limit must not be thrown away');
-  assert.ok(took >= 650 && took < 2000, `limit took ${took}ms`);
-
-  // 3. nothing found anywhere -> [] at the limit
-  ({ exports, sandbox } = loadProvider('flax', () => never));
+  // 2. nothing found -> [] at the limit
+  ({ exports, sandbox } = loadProvider('lamovie', () => never));
   sandbox.SCRAPER_SETTINGS = { timeoutMs: 400 };
   t0 = Date.now();
   assert.strictEqual(JSON.stringify(await exports.getStreams('550', 'movie', null, null)), '[]');
@@ -280,7 +270,7 @@ async function testResultSink() {
 async function testHungSourceIsCutOffOnItsOwn() {
   // Every site answers "nothing" at once, except Cinecalidad's, which never answers.
   const never = new Promise(() => {});
-  const { exports, sandbox } = loadProvider('flax', (url) => {
+  const { exports, sandbox } = loadProvider('cinecalidad', (url) => {
     const u = String(url);
     if (u.includes('api.themoviedb.org/3/movie/550?')) return Promise.resolve(nuvioResponse(200, { title: 'El club de la pelea', original_title: 'Fight Club', release_date: '1999-10-15' }));
     if (u.includes('translations')) return Promise.resolve(nuvioResponse(200, { translations: [] }));
@@ -301,7 +291,7 @@ async function testStuckSourceGivesUpOnTime() {
     : u.includes('translations') ? nuvioResponse(200, { translations: [] }) : null;
 
   // 1. the source's search never answers -> [] shortly after the budget, not after 15s
-  let { exports, sandbox } = loadProvider('flax', (url) => tmdbOk(String(url)) ? Promise.resolve(tmdbOk(String(url))) : never);
+  let { exports, sandbox } = loadProvider('lamovie', (url) => tmdbOk(String(url)) ? Promise.resolve(tmdbOk(String(url))) : never);
   sandbox.SCRAPER_SETTINGS = { timeoutMs: 300 };
   let t0 = Date.now();
   assert.strictEqual(JSON.stringify(await exports.getStreams('550', 'movie', null, null)), '[]');
@@ -310,7 +300,7 @@ async function testStuckSourceGivesUpOnTime() {
 
   // 2. a request that is slow to answer must not be followed by more requests once the budget is gone
   const calls = [];
-  ({ exports, sandbox } = loadProvider('flax', (url) => {
+  ({ exports, sandbox } = loadProvider('lamovie', (url) => {
     const u = String(url);
     calls.push({ u, at: Date.now() });
     const ok = tmdbOk(u);
@@ -327,7 +317,7 @@ async function testStuckSourceGivesUpOnTime() {
 
   // 3. nothing keeps spinning once the result is out (TV timer stand-in): a timer left over from
   //    an abandoned request must not fire afterwards
-  ({ exports, sandbox } = loadProvider('flax', (url) => {
+  ({ exports, sandbox } = loadProvider('lamovie', (url) => {
     const u = String(url);
     if (tmdbOk(u)) return Promise.resolve(tmdbOk(u));
     vm.runInContext('setTimeout(function () { globalThis.leftover = true; }, 500)', sandbox);
@@ -359,7 +349,7 @@ async function testLatinoSourceEndToEndInSandbox() {
     if (u.startsWith('https://player.example.net/')) return Promise.resolve(nuvioResponse(200, '<html><script>var player = {sources: [{file: "https://cdn.example.net/v/master.m3u8"}]};</script></html>', { 'content-type': 'text/html' }));
     return Promise.resolve(nuvioResponse(404, ''));
   };
-  const { exports } = loadProvider('flax', fetchImpl);
+  const { exports } = loadProvider('lamovie', fetchImpl);
   const streams = plain(await exports.getStreams('550', 'movie', null, null));
   assert.strictEqual(streams.length, 1, JSON.stringify({ streams, seen }));
   assert.strictEqual(streams[0].url, 'https://cdn.example.net/v/master.m3u8');

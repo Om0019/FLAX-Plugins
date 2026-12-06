@@ -1,6 +1,26 @@
 {
-  "flax": {
-    "version": "1.1.2",
-    "sha": "91fa098e5c8c53cbccd2e6deeda3ef31254e0176626b33444e5fdbe00fa5cf09"
+  "cinecalidad": {
+    "version": "1.2.0",
+    "sha": "b7d73759fe35c16b872c49b392aa1797b596f1fc9f0d17e08b274482147b4472"
+  },
+  "embed69": {
+    "version": "1.2.0",
+    "sha": "b52f12e3c35b8ee2ef556444ee1cbd4a1265d007cd4fcec10f5d341bb205ef43"
+  },
+  "lamovie": {
+    "version": "1.2.0",
+    "sha": "f90d5bdc77960e80f249ccd0c3347403d32dd7dd2581aaccddcd5c3a11b6aef8"
+  },
+  "okru": {
+    "version": "1.2.0",
+    "sha": "7782523303dae02879c0217ca50dfce5bed8315fbbee14dc03ad8254bde735f3"
+  },
+  "pelispedia": {
+    "version": "1.2.0",
+    "sha": "c9bb97935af37d0ee550401c4f4d178d48ceccf9d96638db8010c2fb80a44a69"
+  },
+  "sololatino": {
+    "version": "1.2.0",
+    "sha": "b6c94abb6cefca15f872995e0e7446d4e5eeb66e01576e18cbf846795b1bc357"
   }
 }

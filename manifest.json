@@ -1,15 +1,110 @@
 {
   "name": "FLAX Latino",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Spanish / Latino streams, resolved on your device. No server.",
   "author": "FLAX",
   "scrapers": [
     {
-      "id": "flax",
-      "name": "FLAX Latino",
-      "description": "SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia and OK.ru in one provider: answers as soon as streams are found",
-      "version": "1.1.2",
-      "filename": "providers/flax.js",
+      "id": "sololatino",
+      "name": "SoloLatino",
+      "description": "Latino dubs from SoloLatino",
+      "version": "1.2.0",
+      "filename": "providers/sololatino.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
+    },
+    {
+      "id": "cinecalidad",
+      "name": "Cinecalidad",
+      "description": "Latino dubs from Cinecalidad",
+      "version": "1.2.0",
+      "filename": "providers/cinecalidad.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
+    },
+    {
+      "id": "lamovie",
+      "name": "LaMovie",
+      "description": "Latino dubs from LaMovie",
+      "version": "1.2.0",
+      "filename": "providers/lamovie.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
+    },
+    {
+      "id": "embed69",
+      "name": "Embed69",
+      "description": "Latino dubs from Embed69",
+      "version": "1.2.0",
+      "filename": "providers/embed69.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
+    },
+    {
+      "id": "pelispedia",
+      "name": "PelisPedia",
+      "description": "Latino dubs from PelisPedia",
+      "version": "1.2.0",
+      "filename": "providers/pelispedia.js",
+      "supportedTypes": [
+        "movie",
+        "tv"
+      ],
+      "enabled": true,
+      "contentLanguage": [
+        "es"
+      ],
+      "formats": [
+        "m3u8",
+        "mp4"
+      ]
+    },
+    {
+      "id": "okru",
+      "name": "OK.ru",
+      "description": "OK.ru uploads matched to the real runtime (clipped copies hidden)",
+      "version": "1.2.0",
+      "filename": "providers/okru.js",
       "supportedTypes": [
         "movie",
         "tv"
