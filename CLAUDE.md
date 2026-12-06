@@ -15,8 +15,8 @@ and fails if a bundle changed under an unchanged version. Commit `providers/`,
 
 ## Other rules
 
-- Keep ONE provider (`flax`). Nuvio runs only a few plugins at a time and an empty source holds its slot until timeout; separate per-source providers bring that problem back (and manifest-disabled plugins can't be toggled on in the app).
-- Don't wait for slow sources: the provider answers as soon as there are streams (see `build/lib/runtime.js`).
+- One plugin per source (sololatino, cinecalidad, lamovie, embed69, pelispedia, okru). Each must exit at once when it has nothing, never wait out a timeout: keep the parallel searches, and don't add a serial step to a source. Manifest-disabled plugins can't be toggled on in the app, so keep `enabled: true`.
+- Don't wait for slow sources: a plugin answers as soon as it has streams (see `build/lib/runtime.js`).
 
 - The Cloudflare Workers version lives in FLAX-Addons and must not be changed from here; `src/`
   here is a copy of its scrapers (plus the small plugin-only differences listed in README.md).

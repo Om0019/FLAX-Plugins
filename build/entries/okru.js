@@ -13,12 +13,5 @@ async function runOkru({ type, season, episode, info }) {
 }
 
 module.exports = {
-  getStreams: createProvider('FLAX Latino', [
-    { label: 'SoloLatino', scrape: require('../../src/scrapers/sololatino').scrape },
-    { label: 'Cinecalidad', scrape: require('../../src/scrapers/cinecalidad').scrape },
-    { label: 'LaMovie', scrape: require('../../src/scrapers/lamovie').scrape },
-    { label: 'Embed69', scrape: require('../../src/scrapers/embed69').scrape },
-    { label: 'PelisPedia', scrape: require('../../src/scrapers/pelispedia').scrape },
-    { label: 'OK.ru', run: runOkru, template: false }
-  ])
+  getStreams: createProvider('OK.ru', [{ label: 'OK.ru', run: runOkru, template: false }])
 };

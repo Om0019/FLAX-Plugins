@@ -13,14 +13,14 @@ https://raw.githubusercontent.com/Om0019/FLAX-Plugins/main/manifest.json
 
 Plugins are only available in Nuvio builds that ship them (sideloaded / non-store builds).
 
-One provider, **FLAX Latino**, runs these sources together:
+Six separate plugins, each one source, so you can switch them on and off in Nuvio:
 
-| Source | Notes |
+| Plugin | Notes |
 |---|---|
 | SoloLatino, Cinecalidad, LaMovie, Embed69, PelisPedia | Spanish-title search, then the host extractors |
 | OK.ru | Matches uploads to the real runtime (±15%); clipped copies hidden |
 
-It is a single provider on purpose: Nuvio only runs a few plugins at a time, and a source that finds nothing keeps its slot until it times out, which delays the ones that did find streams. Sharing one slot, the sources race: it answers as soon as there are streams (2.5 s grace for the rest), cancels what is still running, and gives up after 12 s if nothing is found. The limits are read from `SCRAPER_SETTINGS.timeoutMs` / `graceMs` if Nuvio provides them (there is no settings screen for them yet).
+Each plugin stops as soon as it knows it has nothing: all title variants and guessed addresses are tried at once, so a title the site doesn't have costs one or two round trips. A plugin that hangs is cut off after 6 s (`SCRAPER_SETTINGS.sourceTimeoutMs`) and gives up after 12 s overall (`timeoutMs`); after that every further request is refused. There is no settings screen for these yet.
 
 ## How this repo is organised
 
@@ -50,7 +50,7 @@ Always commit the rebuilt `providers/`: Nuvio serves those files, not the source
 - Nuvio calls `getStreams(tmdbId, mediaType, season, episode)`; `build/lib/runtime.js` looks up Spanish titles on TMDB and calls each scraper.
 - No server-side probing, ranking or `/proxy`: Nuvio plays the list and gets stream `headers` directly.
 - Node's `crypto` is replaced by a crypto-js shim, `Buffer`/`process` are shimmed, and the bundle is Hermes-safe (async/await lowered).
-- All sources run inside one provider and race; see above. After it answers, every further request is refused, so a stuck source can't keep working in the background.
+- Each plugin is its own bundle (`build/entries/<id>.js`). After a plugin answers or gives up, every further request is refused, so a stuck site can't keep working in the background.
 - AIOStreams and YouTube are not included.
 
 Not run in the real Nuvio app from CI; try each source in-app after a change. Nuvio's cheerio is a smaller, jsoup-based version and its fetch limits page size.
